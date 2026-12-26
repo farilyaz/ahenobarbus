@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.4.4
 
-- A Mac that runs jobs all night stays cool. Before, all jobs got full speed back as soon as macOS called the Mac cool, and made it warm again within a minute or two, over and over. Now they stay slowed for another minute, get their speed back one at a time, and wait for twice as long each time the heat returns soon, up to 16 minutes
+In short: a Mac that runs jobs for hours stays much cooler, and aheno counts working agents correctly. To get it: `aheno update`, or `brew upgrade aheno`.
+
+- A Mac that runs jobs for hours stays much cooler. On one Mac without a fan, it went from warm nearly all the time to about 2% of the time, measured over an hour and a half with similar jobs. Before, all jobs got full speed back as soon as macOS called the Mac cool, and made it warm again within a minute or two, over and over. Now they stay slowed for another minute, get their speed back one at a time, and wait for twice as long each time the heat returns soon, up to 16 minutes
 - Jobs on the graphics chip are cooled down too. Training a model there makes more heat than most work on the cores, and the slower cores change nothing about it. While the Mac is warm, such a job rests for a few of every eight seconds. A job that keeps the slower cores busy rests too if that is not enough. On Intel Macs, which have no slower cores, these short rests replace pauses of up to 90 seconds
 - Memory makes heat too. When jobs do not fit in memory, macOS compresses and unpacks it all the time, up to 4 GB per second on one Mac, and the CPU does that work. On a warm Mac the biggest job now rests in between while that goes on
 - On a warm Mac the oldest job moves to the slower cores as well, not only on a hot one
