@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.4.6
 
-- On Mac, scripts can read recent events with `aheno log --json`, or get totals with `--today` or `--share`
+In short: scripts can now read the log as JSON, and installs are counted even when GitHub answers slowly. To get it: `aheno update`, or `brew upgrade aheno`.
 
+- On Mac, scripts can read recent events with `aheno log --json`, or get totals with `--today` or `--share`. By @WhiteSailLabs
 - Installs from aheno.xyz are also counted when GitHub answers slowly. It happens in the background, so nobody waits for it
+- On Homebrew 7, run `brew trust farilyaz/tap` once before `brew install farilyaz/tap/aheno`; this is now in the README and on aheno.xyz
 
 ## 0.4.5
 

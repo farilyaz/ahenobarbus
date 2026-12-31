@@ -1,12 +1,12 @@
 [package]
 name = "aheno"
-version = "0.4.5"
+version = "0.4.6"
 edition = "2021"
 rust-version = "1.82"
 description = "A load balancer for AI agents, for Mac and Windows"
 license = "MIT"
 repository = "https://github.com/farilyaz/ahenobarbus"
-homepage = "https://aheno.xyz"
+homepage = "https://www.aheno.xyz"
 readme = "README.md"
 keywords = ["macos", "windows", "agents", "memory", "cli"]
 categories = ["command-line-utilities"]
