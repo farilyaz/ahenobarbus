@@ -1,5 +1,6 @@
 //! `aheno log`: what the guard and the hook did, or a summary of today.
 use crate::{mac, ui};
+use serde_json::{json, Value};
 use std::fs;
 
 /// What the lines of one day add up to.
@@ -24,9 +25,9 @@ fn add_up<'a>(lines: impl Iterator<Item = &'a str>) -> Day {
         // `cargo test waited 12 s, other heavy jobs were already running`
         let waited = text.split_once(" waited ").and_then(|(_, r)| r.split(' ').next()?.parse::<u64>().ok());
         if let Some(seconds) = waited {
-            (d.waited, d.seconds) = (d.waited + 1, d.seconds + seconds);
+            (d.waited, d.seconds) = (d.waited + 1, d.seconds.saturating_add(seconds));
         } else if let Some(rest) = text.strip_prefix("the Mac was warm for ") {
-            d.warm += rest.split(' ').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
+            d.warm = d.warm.saturating_add(rest.split(' ').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0));
         } else if text.starts_with("slowed ") || text.starts_with("easing off ") {
             d.slowed += 1;
         } else if text.contains(" ran on the slower cores for ") {
@@ -84,13 +85,113 @@ fn sentences(d: &Day) -> Vec<String> {
     out
 }
 
+fn days_logged<'a>(lines: impl Iterator<Item = &'a str>) -> usize {
+    lines.filter_map(|l| l.get(..10)).filter(|d| d.starts_with("20")).collect::<std::collections::BTreeSet<_>>().len()
+}
+
+/// A separate list of counters for sharing. Never serialize the log entries here.
+fn totals(d: Day) -> Value {
+    json!({
+        "waited": d.waited, "wait_seconds": d.seconds, "slowed": d.slowed, "moved": d.moved,
+        "paused": d.paused, "refused": d.refused, "warm_seconds": d.warm, "trouble": d.trouble,
+    })
+}
+
+fn entry(line: &str) -> Option<Value> {
+    let (stamp, text) = line.split_once("  ")?;
+    let time = mac::log_time(stamp)?;
+    let mut row = json!({"time": time, "event": "other", "message": text});
+    // Keep a valid timestamp and message even when a newer writer changes the wording.
+    if details(text, &mut row).is_none() {
+        return Some(json!({"time": time, "event": "other", "message": text}));
+    }
+    Some(row)
+}
+
+fn details(text: &str, row: &mut Value) -> Option<()> {
+    if let Some((command, rest)) = text.rsplit_once(" waited ") {
+        let (seconds, reason) = rest.split_once(" s, ")?;
+        row["event"] = json!("waited");
+        row["command"] = json!(command);
+        row["seconds"] = json!(seconds.parse::<u64>().ok()?);
+        row["reason"] = json!(reason);
+    } else if let Some(rest) = text.strip_prefix("did not start ") {
+        let (command, rest) = rest.rsplit_once(" after ")?;
+        let (seconds, reason) = rest.split_once(" s: ")?;
+        row["event"] = json!("refused");
+        row["command"] = json!(command);
+        row["seconds"] = json!(seconds.parse::<u64>().ok()?);
+        row["reason"] = json!(reason);
+    } else if let Some(rest) = text.strip_prefix("refused ") {
+        let (job, reason) = rest.split_once(": ")?;
+        row["event"] = json!("refused");
+        row["job"] = json!(job);
+        row["reason"] = json!(reason);
+    } else if let Some((job, duration)) = text.rsplit_once(" ran on the slower cores for ") {
+        row["event"] = json!("moved");
+        row["job"] = json!(job);
+        row["seconds"] = json!(duration.strip_suffix(" s")?.parse::<u64>().ok()?);
+    } else if let Some(duration) = text.strip_prefix("the Mac was warm for ") {
+        row["event"] = json!("warm");
+        row["seconds"] = json!(duration.split_once(" s")?.0.parse::<u64>().ok()?);
+    } else if text.contains("% of memory free)") || text.contains("% memory free)") {
+        row["event"] = json!("trouble");
+        row["reason"] = json!(text);
+    } else {
+        for (prefix, event) in [
+            ("paused ", "paused"),
+            ("resumed ", "resumed"),
+            ("slowed ", "slowed"),
+            ("full speed again: ", "restored"),
+            ("easing off before it gets warm, starting with ", "slowed"),
+        ] {
+            let Some(rest) = text.strip_prefix(prefix) else { continue };
+            row["event"] = json!(event);
+            if let Some((job, details)) = rest.rsplit_once(" (pid ") {
+                let (pid, details) = details.split_once(", ")?;
+                let (_, tail) = details.split_once(')')?;
+                row["job"] = json!(job);
+                row["pid"] = json!(pid.parse::<u32>().ok()?);
+                if let Some(duration) = tail.strip_prefix(" after ").and_then(|s| s.strip_suffix('s')) {
+                    row["seconds"] = json!(duration.parse::<u64>().ok()?);
+                } else if !tail.is_empty() {
+                    row["reason"] = json!(tail.trim_start_matches([':', ',', '.', ' ']));
+                }
+            } else {
+                row["job"] = json!(rest);
+            }
+            break;
+        }
+    }
+    Some(())
+}
+
+pub fn json(today: bool, share: bool) {
+    let read = |name| fs::read_to_string(crate::home().join(name)).unwrap_or_default();
+    let new = read("history.log");
+    if share || today {
+        let old = read("history.old");
+        let lines = old.lines().chain(new.lines());
+        if share {
+            let mut out = totals(add_up(lines.clone()));
+            out["days"] = json!(days_logged(lines));
+            println!("{out}");
+        } else {
+            let day = mac::clock().chars().take(10).collect::<String>();
+            println!("{}", totals(add_up(lines.filter(|l| l.starts_with(&day)))));
+        }
+    } else {
+        let entries: Vec<_> = new.lines().rev().filter_map(entry).take(30).collect();
+        println!("{}", Value::Array(entries));
+    }
+}
+
 /// Only numbers and what kind of Mac it is: no names of jobs, files, apps or people.
 fn report<'a>(mac: &str, lines: impl Iterator<Item = &'a str> + Clone) -> String {
-    let days: std::collections::BTreeSet<&str> =
-        lines.clone().filter_map(|l| l.get(..10)).filter(|d| d.starts_with("20")).collect();
+    let days = days_logged(lines.clone());
     let all = sentences(&add_up(lines));
     let what = if all.is_empty() { "Nothing had to be held back.".into() } else { all.join("\n") };
-    let days = match days.len() {
+    let days = match days {
         1 => "1 day".into(),
         n => format!("{n} days"),
     };
@@ -141,6 +242,19 @@ pub fn show(today: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn older_and_unrecognized_log_lines() {
+        let parse = |text| entry(&format!("2026-01-01 12:30:00  {text}")).unwrap();
+        assert!(entry("2026-02-31 12:30:00  bad date").is_none());
+        assert_eq!(parse("did not start cargo test after 45 s: busy")["command"], "cargo test");
+        assert_eq!(parse("cargo test ran on the slower cores for 240 s")["seconds"], 240);
+        assert_eq!(parse("the Mac was warm for 600 s, and is cool again")["seconds"], 600);
+        assert_eq!(parse("paused make (pid 4, 900 MB), as you asked")["reason"], "as you asked");
+        assert_eq!(parse("memory is running out (9% memory free)")["event"], "trouble");
+        assert_eq!(parse("a process waited for something")["event"], "other");
+        assert_eq!(parse("changed format")["message"], "changed format");
+    }
 
     #[test]
     fn a_report_has_no_names() {

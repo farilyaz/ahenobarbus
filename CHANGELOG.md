@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Mac, scripts can read recent events with `aheno log --json`, or get totals with `--today` or `--share`
+
 - Installs from aheno.xyz are also counted when GitHub answers slowly. It happens in the background, so nobody waits for it
 
 ## 0.4.5

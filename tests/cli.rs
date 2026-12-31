@@ -494,11 +494,12 @@ fn a_command_runs_even_if_we_cannot_write() {
 #[test]
 fn a_job_that_runs_for_hours_gives_up_its_turn() {
     let dir = temp("hours");
+    // Both jobs must share a single slot even on Macs that default to more.
     let seconds = format!("60.{}", std::process::id());
-    let _first = Kid(run_in(&dir, CALM).env("AHENO_TEST_LONG", "3").args(["sleep", &seconds]).spawn().unwrap());
+    let _first = Kid(run_in(&dir, CALM).env("AHENO_TEST_LONG", "3").args(["--slots", "1", "sleep", &seconds]).spawn().unwrap());
     wait_for("the first to run", || !sh(&format!("pgrep -xf 'sleep {seconds}'")).is_empty());
     let t = Instant::now();
-    assert!(run_in(&dir, CALM).arg("true").status().unwrap().success());
+    assert!(run_in(&dir, CALM).args(["--slots", "1", "true"]).status().unwrap().success());
     let waited = t.elapsed();
     assert!(waited > Duration::from_millis(200) && waited < Duration::from_secs(20), "{waited:?}");
 }
@@ -1480,5 +1481,57 @@ fn strict_mode_starts_nothing_without_room() {
     }
     fs::write(dir.join("mode"), "safe").unwrap();
     assert!(!hook(BUSY, "Bash").contains("deny"), "safe mode never refuses a command");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn log_json_keeps_names_out_of_shared_totals() {
+    let dir = temp("log-json");
+    let log = |args: &[&str]| {
+        let out = Command::new(BIN).arg("log").args(args).env("AHENO_HOME", &dir).env("TZ", "UTC").output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let json = |args: &[&str]| serde_json::from_str::<serde_json::Value>(&log(args)).unwrap();
+    assert_eq!(json(&["--json"]), serde_json::json!([]));
+    let today = sh("TZ=UTC date +%Y-%m-%d");
+    let today = today.trim();
+    fs::write(
+        dir.join("history.old"),
+        format!("2025-01-01 12:00:00  slowed secrets (pid 9, 71 MB): hot\n{today} 00:00:00  private waited 5 s, busy\n"),
+    )
+    .unwrap();
+    let lines = format!(
+        "not a timestamp  private\n2020-01-01 00:00:00  paused /Users/private/app (pid 42, 300 MB): hot\n\
+         2020-01-01 00:00:02  resumed /Users/private/app (pid 42, 300 MB) after 2s\n\
+         {today} 00:00:01  private build waited 7 s, busy\n"
+    );
+    fs::write(dir.join("history.log"), &lines).unwrap();
+    let entries = json(&["--json"]);
+    assert_eq!(entries.as_array().unwrap().len(), 3);
+    assert_eq!(entries[0]["command"], "private build");
+    assert_eq!(entries[0]["seconds"], 7);
+    assert_eq!(entries[1]["seconds"], 2);
+    assert_eq!(entries[2]["time"], 1577836800);
+    assert_eq!(entries[2]["event"], "paused");
+    assert_eq!(entries[2]["reason"], "hot");
+    assert_eq!(entries[2]["job"], "/Users/private/app");
+    assert_eq!(entries[2]["pid"], 42);
+    assert!(log(&[]).starts_with(&lines));
+    let day = json(&["--json", "--today"]);
+    assert_eq!(day["waited"], 2);
+    assert_eq!(day["wait_seconds"], 12);
+    assert_eq!(day["slowed"], 0);
+    let shared = json(&["--share", "--json"]);
+    assert_eq!(shared["slowed"], 1);
+    assert_eq!(shared["paused"], 1);
+    assert!(shared.as_object().unwrap().values().all(serde_json::Value::is_u64));
+    assert_eq!(shared, json(&["--today", "--json", "--share"]));
+    let many: String = (0..31).map(|i| format!("2025-12-31 00:00:{i:02}  entry {i}\n")).collect();
+    fs::write(dir.join("history.log"), many).unwrap();
+    let last = json(&["--json"]);
+    assert_eq!(last.as_array().unwrap().len(), 30);
+    assert_eq!(last[0]["message"], "entry 30");
+    assert_eq!(last[29]["message"], "entry 1");
     fs::remove_dir_all(dir).unwrap();
 }

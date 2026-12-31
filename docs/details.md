@@ -165,6 +165,33 @@ The hook returns `{"permission":"allow"}` immediately for light commands or afte
 
 The hook can wait for jobs aheno already tracks. The process tracker recognizes `cursor-agent`, so commands launched directly by the editor without that ancestor may go uncounted once running. Cloud agents do not read this local file.
 
+## Log JSON on macOS
+
+`aheno log --json` prints one array, newest first in log order. It reads up to 30
+timestamped entries from the current log. An empty log gives `[]`. This is local
+history and **can include private names, paths and command text**.
+
+```json
+[{"time":1577836800,"event":"paused","message":"paused make (pid 42, 300 MB): hot","job":"make","pid":42,"reason":"hot"}]
+```
+
+- `time` is Unix seconds. The log stores local time without a zone. The reader uses the
+  Mac's current time zone, so times around clock changes can be ambiguous.
+- `event` is `waited`, `slowed`, `moved`, `paused`, `resumed`, `restored`, `refused`,
+  `warm`, `trouble` or `other`. `message` is the logged text. New or unfamiliar
+  messages still appear as `other`. Lines without a valid timestamp are skipped.
+- When recorded, `command` or `job` names the work, `pid` is the process number,
+  `reason` explains the decision and `seconds` is the logged duration.
+
+`aheno log --today --json` prints one object of numbers for the current local day,
+including lines from the previous log file. `waited`, `slowed`, `moved`, `paused`,
+`refused` and `trouble` count events in the same way as the text summary.
+`wait_seconds` adds up command waits and `warm_seconds` adds up warm spells.
+
+`aheno log --share --json` covers both files and adds `days`, the number of distinct
+dates logged. It takes precedence over `--today`. This mode prints only those numeric
+totals, even when a log message contains private text. Nothing is sent.
+
 ## Windows (experimental)
 
 Install it in PowerShell, without admin rights, and queue commands by hand:
