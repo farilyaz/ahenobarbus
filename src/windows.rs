@@ -267,6 +267,7 @@ pub fn main() {
         | ["help" | "--help" | "-h"]
         | ["help", "run" | "check" | "log" | "status"]
         | ["log", "--help" | "-h"]
+        | ["status" | "check" | "hook", "--help" | "-h"]
         | ["run", "--help" | "-h", ..] => print!("{HELP}"),
         ["log"] => history::log().unwrap_or_else(|e| fail(&e.to_string())),
         ["log", ..] => fail("log takes no arguments on Windows"),
@@ -275,10 +276,12 @@ pub fn main() {
             fail(&format!("version takes nothing after it, but got {extra}. Try: aheno help"))
         }
         ["status"] => agents::show().unwrap_or_else(|e| fail(&e.to_string())),
+        ["status", ..] => fail("status takes no arguments on Windows"),
         ["check"] => exit(check(false)),
         ["check", "--json"] => exit(check(true)),
         ["check", other, ..] => fail(&format!("check does not know {other}. Try: aheno help")),
         ["hook"] => hooks::hook(),
+        ["hook", ..] => fail("hook takes no arguments on Windows"),
         ["setup" | "uninstall", "--help" | "-h"] | ["help", "setup" | "uninstall"] => print!("{HELP}"),
         ["setup" | "uninstall", agent] => hooks::configure(agent, words[0] == "setup").unwrap_or_else(|e| fail(&e.to_string())),
         ["setup" | "uninstall", ..] => fail("choose claude, codex or cursor"),

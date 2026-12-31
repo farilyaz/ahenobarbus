@@ -138,6 +138,20 @@ fn reports_bad_options_and_missing_programs() {
     assert_eq!(status(&["setup"]), Some(2));
     assert_eq!(status(&["run", "--slots", "many"]), Some(2));
     assert_eq!(status(&["run", "no-such-aheno-program.exe"]), Some(127));
+
+    for command in ["status", "check", "hook"] {
+        let out = Command::new(BIN).args([command, "--help"]).output().unwrap();
+        assert!(out.status.success(), "{command}: {out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("aheno check [--json]"), "{command}: {out:?}");
+    }
+
+    let out = Command::new(BIN).args(["status", "extra"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("not supported"), "{out:?}");
+
+    let out = Command::new(BIN).args(["check", "--wat"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("not supported"), "{out:?}");
 }
 
 #[test]
