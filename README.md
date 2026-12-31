@@ -1,6 +1,5 @@
 <div align="center">
 
-
 # ahenobarbus
 
 **A load balancer for AI agents, for Mac and Windows.**
