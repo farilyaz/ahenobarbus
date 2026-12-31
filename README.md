@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/icon.png" width="96" alt="aheno logo: a white flame on a dark tile">
+
 # ahenobarbus
 
 **A load balancer for AI agents, for Mac and Windows.**
