@@ -115,6 +115,8 @@ aheno mode strict  # extra careful: one heavy job at a time
 aheno update       # get the newest version
 ```
 
+On macOS, [`aheno log --json`](docs/details.md#log-json-on-macos) gives scripts the latest events. Add `--today` for today’s totals or `--share` for numbers only across both log files.
+
 ## Does it work?
 
 14 pretend agents, each with a job growing to 400 MB, on an 8 GB MacBook Air:

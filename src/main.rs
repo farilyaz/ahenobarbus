@@ -284,13 +284,17 @@ fn main() {
             }
         }
         Some("log") => {
-            let (mut today, mut share) = (false, false);
-            let extra = options(rest, &["--today", "--share"], &mut |flag, _| match flag {
+            let (mut today, mut share, mut json) = (false, false, false);
+            let extra = options(rest, &["--today", "--share", "--json"], &mut |flag, _| match flag {
                 "--share" => share = true,
+                "--json" => json = true,
                 _ => today = true,
             });
             if let Some(extra) = extra.first() {
                 fail(&format!("unexpected {extra}. Try: aheno log, or aheno log --today"));
+            }
+            if json {
+                return history::json(today, share);
             }
             if share {
                 return history::share();

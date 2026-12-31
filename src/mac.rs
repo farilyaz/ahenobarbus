@@ -398,6 +398,28 @@ pub fn utc(at: u64) -> String {
     }
 }
 
+/// The log records local wall time without an offset. Let macOS choose daylight saving time.
+pub fn log_time(stamp: &str) -> Option<i64> {
+    if stamp.len() != 19 {
+        return None;
+    }
+    let stamp = CString::new(stamp).ok()?;
+    unsafe {
+        let mut tm: libc::tm = mem::zeroed();
+        tm.tm_isdst = -1;
+        let format = c"%Y-%m-%d %H:%M:%S";
+        let end = libc::strptime(stamp.as_ptr(), format.as_ptr(), &mut tm);
+        if end.is_null() || *end != 0 {
+            return None;
+        }
+        let seconds = libc::mktime(&mut tm);
+        // mktime normalizes impossible dates such as February 31.
+        let mut check = [0 as libc::c_char; 32];
+        libc::strftime(check.as_mut_ptr(), check.len(), format.as_ptr(), &tm);
+        (text(&check).as_bytes() == stamp.as_bytes()).then_some(seconds)
+    }
+}
+
 /// Local time, for the history file.
 pub fn clock() -> String {
     unsafe {

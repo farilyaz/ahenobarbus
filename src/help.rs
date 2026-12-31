@@ -20,6 +20,7 @@ pub const ALL: &str = "
     aheno status [--json]    the same, printed once
     aheno log [--today]      what it did and why, or a summary of today
     aheno log --share        how it went, to send to us. Without any names
+    aheno log --json         for scripts. Add --today or --share for counts only
     aheno leftovers          forgotten processes, and services your agents installed
     aheno demo               the live view with made-up data
 
