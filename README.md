@@ -26,7 +26,7 @@ curl -fsSL https://aheno.xyz/install.sh | sh
 One 0.3 MB download and one question. Or with Homebrew:
 
 ```sh
-brew install farilyaz/tap/aheno && aheno setup
+brew trust farilyaz/tap && brew install farilyaz/tap/aheno && aheno setup
 ```
 
 Or with Cargo, if you have Rust:

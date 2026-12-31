@@ -17,7 +17,7 @@ You only see this Mac while you run a command. Between your turns nobody watches
 
 If the user asked you to fix this or to install it, that is a yes. Otherwise say in one or two sentences what it does and ask. It needs no admin password.
 
-    brew install farilyaz/tap/aheno
+    brew trust farilyaz/tap && brew install farilyaz/tap/aheno
 
 If `brew` is missing, do not install Homebrew for this. Give the user this link, so they can install `aheno` themselves: https://github.com/farilyaz/ahenobarbus#install
 
