@@ -19,6 +19,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ github.job }}-${{ runner.os }}-${{ env.RUSTFLAGS }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       # For the test of the installer.
@@ -36,14 +43,28 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 10
+    env:
+      RELEASE_RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/debug
+          key: cargo-${{ github.job }}-${{ runner.os }}-${{ env.RUSTFLAGS }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      - uses: actions/cache@v4
+        with:
+          path: |
+            target/release
+          key: cargo-${{ github.job }}-${{ runner.os }}-release-${{ env.RELEASE_RUSTFLAGS }}-${{ hashFiles('Cargo.lock') }}
       # What people download. It brings the C runtime along, as not every computer has it.
       - run: cargo build --release --locked
         env:
-          RUSTFLAGS: -C target-feature=+crt-static
+          RUSTFLAGS: ${{ env.RELEASE_RUSTFLAGS }}
       - name: Pack it
         shell: pwsh
         run: |
