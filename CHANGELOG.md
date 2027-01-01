@@ -3,7 +3,6 @@
 ## Not released yet
 
 - One name everywhere: aheno. It is short for Ahenobarbus, its first name
-- `aheno update` still works if the project gets a new address on GitHub
 
 ## 0.4.6
 
