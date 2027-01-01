@@ -1,0 +1,36 @@
+name: Published version
+# Installs what people get today, in each way the README names. Started by hand after a release.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        how: [curl, homebrew, cargo]
+        exclude: # No Homebrew there.
+          - { os: ubuntu-24.04-arm, how: homebrew }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: Install with ${{ matrix.how }}
+        env:
+          HOW: ${{ matrix.how }}
+        run: |
+          case "$HOW" in
+            curl) curl -fsSL https://aheno.xyz/install.sh | sh ;;
+            homebrew)
+              eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+              brew update -q
+              brew tap farilyaz/tap
+              ! brew trust --help >/dev/null 2>&1 || brew trust farilyaz/tap
+              brew install farilyaz/tap/aheno ;;
+            cargo) cargo install aheno ;;
+          esac
+          PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+          aheno --version
+          aheno check
+          aheno run true
+          aheno status
