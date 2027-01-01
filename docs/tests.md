@@ -88,6 +88,8 @@ Real Claude Code sessions, and real Codex programs, that ran `make` together too
 
 Every change runs on two computers of GitHub, x86_64 and ARM, with Ubuntu 24.04: all automatic tests, and then the packed program with its real systemd service and real jobs. It has to slow both jobs on heat and give all cores back, pause the newest when memory is short, and after `kill -9` of the guard nothing may stay slowed or paused. The program also has to start on Alpine, Debian, Fedora and Arch. `tests/linux.sh` does this.
 
+Heat and the lack of memory are made up there, apart from one test: three jobs of one agent want about 20 GB together, on a computer with 16 GB. On both, aheno paused two of them for 14 and 29 seconds, and all three ended well, after about a minute. One run each, and not compared with a run without aheno. The guard itself used 1.2 MB of memory and less than 1% of one core.
+
 Nobody has measured on a real Linux laptop or desktop yet how smooth it stays or how hot it gets.
 
 ## Not proven
