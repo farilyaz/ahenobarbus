@@ -1,5 +1,9 @@
 # Changelog
 
+## Not released yet
+
+- On Windows, builds and tests of Claude Code, Codex and Cursor wait up to 4 minutes for a free slot, as on a Mac. It was 30 seconds, so the next heavy build often started on top of the one before. Run `aheno setup claude`, `codex` or `cursor` again to get it
+
 ## 0.5.0
 
 In short: aheno works on Linux, and your agents can be a volcano. To get it: `aheno update`, or `brew upgrade aheno`.
