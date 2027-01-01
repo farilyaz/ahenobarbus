@@ -23,7 +23,7 @@ aheno makes them share.
 curl -fsSL https://aheno.xyz/install.sh | sh
 ```
 
-One download of less than 1 MB, and one question. Or with Homebrew on a Mac:
+One download of less than 1 MB, and one question. Or with Homebrew:
 
 ```sh
 brew trust farilyaz/tap && brew install farilyaz/tap/aheno && aheno setup

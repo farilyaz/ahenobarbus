@@ -23,6 +23,7 @@ for chip in x86_64 arm64; do
     (cd dist && shasum -a 256 -c "aheno-linux-$chip.tar.gz.sha256") || stop "the program for Linux is damaged"
 done
 (cd dist && tr -d '\r' <aheno-windows-x86_64.exe.sha256 | shasum -a 256 -c -) || stop "the program for Windows is damaged"
+scripts/formula.sh
 
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds what people download, in dist/: one small archive per chip, and the Homebrew formula.
+# Builds what people download, in dist/: one small archive per chip.
 set -eu
 cd "$(dirname "$0")/.."
 rm -rf dist && mkdir dist
@@ -16,44 +16,4 @@ for pair in arm64:aarch64 x86_64:x86_64; do
     tar cJf "dist/aheno-$chip.tar.xz" -C "dist/$chip" aheno LICENSE
     (cd dist && shasum -a 256 "aheno-$chip.tar.xz" >"aheno-$chip.tar.xz.sha256" && rm -r "$chip")
 done
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-from="https://github.com/farilyaz/ahenobarbus/releases/download/v$version"
-sum() { cut -d' ' -f1 "dist/aheno-$1.tar.xz.sha256"; }
-cat >dist/aheno.rb <<RUBY
-class Aheno < Formula
-  desc "Load balancer for AI agents that keeps your Mac responsive"
-  homepage "https://github.com/farilyaz/ahenobarbus"
-  license "MIT"
-
-  depends_on :macos
-
-  on_macos do
-    if Hardware::CPU.arm?
-      url "$from/aheno-arm64.tar.xz"
-      sha256 "$(sum arm64)"
-    else
-      url "$from/aheno-x86_64.tar.xz"
-      sha256 "$(sum x86_64)"
-    end
-  end
-
-  def install
-    bin.install "aheno"
-    generate_completions_from_executable(bin/"aheno", "completions")
-  end
-
-  def caveats
-    <<~EOS
-      Turn it on. It asks one question:
-        aheno setup
-      Before you uninstall, turn it off:
-        aheno uninstall
-    EOS
-  end
-
-  test do
-    assert_match version.to_s, shell_output("#{bin}/aheno --version")
-  end
-end
-RUBY
 ls -l dist

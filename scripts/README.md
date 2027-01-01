@@ -32,4 +32,6 @@ Notes:
 These are for cutting releases on the maintainer's Mac (not for general benchmarking or local testing):
 
 - `package.sh` — builds locked release binaries for `aarch64-apple-darwin` and `x86_64-apple-darwin`, ad-hoc signs them, checks that `$HOME` does not appear in the binary strings, and writes archives, SHA-256 checksums, and `dist/aheno.rb`.
+- `package-linux.sh` — builds and packs the Linux program for one chip. CI runs it.
+- `formula.sh` — writes the Homebrew formula from the packed files
 - `release.sh` — checks git state, `CHANGELOG.md`, and `.claude-plugin/marketplace.json` versions, runs `cargo test --locked` and `scripts/package.sh`, waits for the GitHub Actions Windows build, smoke-tests `install.sh`, creates the GitHub release, and optionally updates the sibling site repo (`AHENO_SITE`, default `../site`).

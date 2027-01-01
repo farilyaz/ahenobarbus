@@ -54,7 +54,9 @@ cp /bin/bash "$temp/claude"
 cat >"$temp/agent.sh" <<'A'
 yes >/dev/null & echo $! >"$1/one"
 sleep 2
-yes >/dev/null & echo $! >"$1/two"
+# Only a big one is worth pausing when memory is short.
+python3 -c 'x = b"x" * (900 << 20)
+while True: pass' & echo $! >"$1/two"
 wait
 A
 # The agent starts its commands through a shell, as they all do.
