@@ -32,7 +32,9 @@ cp dist/*.tar.xz dist/*.sha256 "$temp/"
 AHENO_FROM="file://$temp" AHENO_DIR="$temp/bin" sh install.sh </dev/null | cat
 [ "$("$temp/bin/aheno" --version)" = "aheno $version" ] || stop "the installed program has another version"
 
-awk '/^## /{n++} n==1 && !/^## /' CHANGELOG.md >"$temp/notes.md"
+# Links to files of this repository do not work on the release page.
+awk '/^## /{n++} n==1 && !/^## /' CHANGELOG.md |
+    sed 's#](docs/#](https://github.com/farilyaz/ahenobarbus/blob/main/docs/#g' >"$temp/notes.md"
 # The installers fetch this one after a download from the website, so that GitHub counts those too.
 echo "Fetched once per install from aheno.xyz, so the number of downloads includes those." >"$temp/from-aheno.xyz.txt"
 gh release create "v$version" "$temp/from-aheno.xyz.txt" dist/*.tar.xz dist/*.tar.gz dist/*.exe dist/*.sha256 install.sh install.ps1 \
