@@ -1,6 +1,6 @@
 {
   "name": "ahenobarbus",
-  "description": "aheno: a load balancer for AI agents, for Mac and Windows",
+  "description": "aheno: a load balancer for AI agents",
   "owner": { "name": "farilyaz" },
   "plugins": [
     {

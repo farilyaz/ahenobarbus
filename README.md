@@ -2,10 +2,10 @@
 
 # aheno
 
-**A load balancer for AI agents, for Mac and Windows.**
+**A load balancer for AI agents.**
 
 Several Claude Code or Codex agents, and your computer lags, freezes or runs hot?<br>
-aheno makes them share. Complete on Mac, early on Windows.
+aheno makes them share.
 
 [![CI](https://github.com/farilyaz/ahenobarbus/actions/workflows/ci.yml/badge.svg)](https://github.com/farilyaz/ahenobarbus/actions/workflows/ci.yml)
 [![Latest version](https://img.shields.io/github/v/release/farilyaz/ahenobarbus?label=version&color=lightgrey)](https://github.com/farilyaz/ahenobarbus/releases/latest)
