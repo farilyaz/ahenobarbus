@@ -107,6 +107,8 @@ Every line is a name, a graph and a value.
 - **Apps:** one square per agent. Working ones are bright and pulse, and "2 of 5 busy" says the same. An agent that waits for an answer, or for a command to finish, is not busy itself. Codex runs several agents in one program, so aheno counts its open conversation files. It never reads them.
 - **Jobs:** every job is a train. More CPU makes it longer, slowed ones crawl, waiting ones stand still. The number is its share of the whole Mac. Only the five biggest are listed, and paused ones are only counted. Jobs that use little CPU and memory are left out.
 
+**The same as a volcano.** `aheno volcano` shows less, but is nicer to leave open. Every agent that works is a stream of lava, up to eight. The fire grows with the number of agents, the CPU and the heat that macOS reports, so a hot Mac erupts even without agents. With nothing to do, the mountain sleeps. It needs about 2 to 4% of one core on an M2, plus what your terminal needs to draw it. `aheno volcano demo` shows it with made-up data. A terminal with 24-bit colour looks best.
+
 ## Agents
 
 `aheno check` answers `go`, `careful` (it is hot, or memory is getting low) or `wait` (memory is almost out). The exit code is 0 for the first two and 75 for `wait`. It also says what is wrong and what aheno does about it: every job that is slowed or paused, for how long, why, and whether the agent that asks has started it. When memory is short it names the biggest apps. `--json` gives the same for programs, with free memory and heat.
@@ -288,7 +290,7 @@ To watch the real guard hold back three small real jobs, and nothing else, for a
 cargo build --release && scripts/live.py
 ```
 
-`src/policy.rs` holds the decisions, `src/jobs.rs` finds the work, `src/guard.rs` acts on them, `src/fair.rs` gives every agent its share, `src/handover.rs` keeps jobs paused during an update, `src/agents.rs` counts agents per app, `src/login.rs` starts it at login, `src/alert.rs` notifies, `src/ui.rs` and `src/bars.rs` draw the dashboard, `src/keeper.rs` is the safety net, `src/balance.rs` makes agents' heavy commands wait for room, `src/sizes.rs` remembers how much memory and time they need, `src/connect.rs` connects it to agents, `src/queue.rs` handles `aheno run`, `src/check.rs` answers agents, `src/setup.rs` asks you what to turn on, and `src/mac.rs` talks to macOS.
+`src/policy.rs` holds the decisions, `src/jobs.rs` finds the work, `src/guard.rs` acts on them, `src/fair.rs` gives every agent its share, `src/handover.rs` keeps jobs paused during an update, `src/agents.rs` counts agents per app, `src/login.rs` starts it at login, `src/alert.rs` notifies, `src/ui.rs` and `src/bars.rs` draw the dashboard, `src/volcano.rs` draws `aheno volcano`, `src/keeper.rs` is the safety net, `src/balance.rs` makes agents' heavy commands wait for room, `src/sizes.rs` remembers how much memory and time they need, `src/connect.rs` connects it to agents, `src/queue.rs` handles `aheno run`, `src/check.rs` answers agents, `src/setup.rs` asks you what to turn on, and `src/mac.rs` talks to macOS.
 
 ## Removing it
 

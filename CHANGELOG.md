@@ -2,6 +2,7 @@
 
 ## Not released yet
 
+- `aheno volcano` shows your agents as a volcano in the terminal. Each one that works is a stream of lava, and a hot Mac erupts. On a light background it becomes a print with a red sun. `aheno volcano demo` shows it with made-up data. Only on Mac for now
 - One name everywhere: aheno. It is short for Ahenobarbus, its first name
 
 ## 0.4.6

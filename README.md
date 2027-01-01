@@ -106,6 +106,7 @@ On a Mac you need none of these day to day. For Windows, see [supported commands
 
 ```sh
 aheno              # how your computer is doing, live
+aheno volcano      # your agents as a volcano. The more that work, the more it erupts
 aheno log          # what it did, and why. --today sums it up
 aheno check        # for agents: is there room, and what is going on?
 aheno run <cmd>    # run something heavy when it is its turn

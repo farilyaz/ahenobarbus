@@ -64,6 +64,8 @@ mod turns;
 mod ui;
 #[cfg(target_os = "macos")]
 mod update;
+#[cfg(target_os = "macos")]
+mod volcano;
 
 #[cfg(target_os = "macos")]
 use std::{env, path::PathBuf, time::Duration};
@@ -262,7 +264,12 @@ fn main() {
         None if !ui::can_be_live() => ui::status(),
         Some("status") if json("status", rest) => ui::status_json(),
         Some("status") => ui::status(),
-        view @ (None | Some("top" | "demo")) => or_fail(ui::top(view == Some("demo"))),
+        view @ (None | Some("top" | "demo")) => or_fail(ui::top(view == Some("demo"), false)),
+        Some("volcano") => match rest {
+            [] => or_fail(ui::top(false, true)),
+            [demo] if demo == "demo" => or_fail(ui::top(true, true)),
+            _ => fail("try: aheno volcano, or aheno volcano demo"),
+        },
         Some("notify") => alert::test(),
         Some("update") => or_fail(update::run()),
         Some("leftovers") => leftovers(),

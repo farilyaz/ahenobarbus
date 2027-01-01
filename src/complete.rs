@@ -7,6 +7,7 @@ const AFTER: &[(&str, &str)] = &[
     ("check", "--json"),
     ("log", "--today --share"),
     ("mode", "safe strict"),
+    ("volcano", "demo"),
     ("apps", "allow forbid"),
     ("install", "--watch --cpu-cap --max-agents --agents-only --no-notify"),
     ("help", "all agents options"),

@@ -22,6 +22,7 @@ pub const ALL: &str = "
     aheno log --share        how it went, to send to us. Without any names
     aheno log --json         for scripts. Add --today or --share for counts only
     aheno leftovers          forgotten processes, and services your agents installed
+    aheno volcano [demo]     your agents as a volcano. Each one that works is a stream of lava
     aheno demo               the live view with made-up data
 
   PROTECT
@@ -82,6 +83,7 @@ pub const COMMANDS: &[&str] = &[
     "status",
     "top",
     "demo",
+    "volcano",
     "log",
     "leftovers",
     "install",

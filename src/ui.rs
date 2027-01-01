@@ -6,6 +6,7 @@ use crate::{
     byhand, jobs, keeper, lists, mac,
     policy::{self, Health},
     queue,
+    volcano::{Scene, Volcano},
 };
 use std::{
     collections::HashSet,
@@ -40,6 +41,8 @@ const SOFT: Ink = ink(Hue::White, 0.62);
 const DIM: Ink = ink(Hue::White, 0.4);
 /// Enough to look alive, and cheap enough not to add heat.
 const FRAME: Duration = Duration::from_millis(120);
+/// Lava and smoke need a few more.
+const SMOOTH: Duration = Duration::from_millis(80);
 
 /// Colour that disappears when output is not a terminal, or NO_COLOR is set.
 #[derive(Clone, Copy)]
@@ -671,9 +674,28 @@ fn demo(second: usize) -> View {
     }
 }
 
-pub fn top(pretend: bool) -> io::Result<()> {
+/// What the volcano shows. It says how to close it first, and then only how the Mac is.
+fn scene(v: &View, new: bool) -> Scene {
+    let pretend = if v.guard.contains("demo") { "demo data, " } else { "" };
+    Scene {
+        busy: v.apps.iter().map(|a| a.busy).sum(),
+        agents: v.apps.iter().map(|a| a.agents).sum(),
+        cpu: v.cpu,
+        heat: v.vitals.thermal,
+        says: match new {
+            true => format!("{pretend}{CLOSE}"),
+            false => format!(
+                "{pretend}{:.0}% cpu, {}",
+                v.cpu,
+                ["cool", "warm", "hot", "very hot", "too hot"][v.vitals.thermal.min(4) as usize]
+            ),
+        },
+    }
+}
+
+pub fn top(pretend: bool, volcano: bool) -> io::Result<()> {
     if !io::stdout().is_terminal() {
-        return Err(io::Error::other("top needs a terminal. Try: aheno status"));
+        return Err(io::Error::other("this needs a terminal. Try: aheno status"));
     }
     for s in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
         unsafe { libc::signal(s, quit as extern "C" fn(i32) as libc::sighandler_t) };
@@ -706,6 +728,8 @@ pub fn top(pretend: bool) -> io::Result<()> {
     let mut past = vec![];
     let mut frame = 0;
     let (mut pick, mut missing) = (None, 0);
+    let mut volcano = volcano.then(|| Volcano::new(p.color, p.day));
+    let (open, mut last) = (Instant::now(), 0.0);
     let result = loop {
         let typed = keys.read();
         if QUIT.load(Ordering::Relaxed) || Keys::quit(&typed) {
@@ -721,6 +745,7 @@ pub fn top(pretend: bool) -> io::Result<()> {
         if BACK.swap(false, Ordering::Relaxed) {
             keys.listen();
             let _ = write!(out, "{OPEN_SCREEN}");
+            volcano.iter_mut().for_each(Volcano::forget);
         }
         for v in views.try_iter() {
             past.push(v.cpu as u32);
@@ -729,7 +754,7 @@ pub fn top(pretend: bool) -> io::Result<()> {
         }
         if let Some(t) = &target {
             let mut view = glide(shown.as_ref(), t, &past);
-            if !pretend && t.guard == "on" {
+            if !pretend && volcano.is_none() && t.guard == "on" {
                 // A job that just went on is idle for a moment, and not listed. Wait for it.
                 match choose(&t.rows, pick, &typed) {
                     None if pick.is_some() && missing < 40 => missing += 1,
@@ -742,16 +767,26 @@ pub fn top(pretend: bool) -> io::Result<()> {
                 }
                 view.pick = pick;
             }
-            let lines = draw(&view, frame, size());
-            // Clear the rest of each line instead of the screen, so nothing flickers.
-            let body = lines.iter().map(|l| p.line(l)).collect::<Vec<_>>().join("\x1b[K\r\n");
-            if let Err(e) = write!(out, "\x1b[H{body}\x1b[K\x1b[J").and_then(|_| out.flush()) {
+            let text = match &mut volcano {
+                Some(v) => {
+                    let now = open.elapsed().as_secs_f32();
+                    let passed = (now - last).min(0.5);
+                    last = now;
+                    v.draw(&scene(&view, now < 6.0), now, passed, size())
+                }
+                None => {
+                    // Clear the rest of each line instead of the screen, so nothing flickers.
+                    let lines = draw(&view, frame, size());
+                    format!("\x1b[H{}\x1b[K\x1b[J", lines.iter().map(|l| p.line(l)).collect::<Vec<_>>().join("\x1b[K\r\n"))
+                }
+            };
+            if let Err(e) = write!(out, "{text}").and_then(|_| out.flush()) {
                 break Err(e);
             }
             shown = Some(view);
             frame += 1;
         }
-        thread::sleep(FRAME);
+        thread::sleep(if volcano.is_some() { SMOOTH } else { FRAME });
     };
     let _ = write!(out, "{CLOSE_SCREEN}");
     let _ = out.flush();
