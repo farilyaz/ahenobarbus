@@ -69,7 +69,7 @@ thread_local! {
 }
 
 /// Is this Codex conversation in the middle of a turn? None if the file does not say.
-/// `since`: when Codex started. A turn from before that has ended with the Codex of that time.
+/// `since`: when Codex started, in microseconds of the usual clock. A turn from before that has ended with the Codex of that time.
 pub fn codex(path: &str, since: u64) -> Option<bool> {
     let mut f = File::open(path).ok()?;
     let size = f.metadata().ok()?.len();
@@ -87,7 +87,7 @@ pub fn codex(path: &str, since: u64) -> Option<bool> {
 /// Is this Claude Code at work? None if it does not say.
 pub fn claude(id: Id) -> Option<bool> {
     let file = Path::new(&std::env::var_os("HOME")?).join(format!(".claude/sessions/{}.json", id.pid));
-    claude_file(&file, id.start)
+    claude_file(&file, os::wall(id.start))
 }
 
 fn claude_file(file: &Path, since: u64) -> Option<bool> {

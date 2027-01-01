@@ -39,7 +39,7 @@ jobs:
           "$fish" --version
           echo "AHENO_TEST_FISH=$fish" >>"$GITHUB_ENV"
       # All at once is too much for this small machine: it stops answering.
-      - run: cargo test --locked -- --test-threads 2
+      - run: cargo test --locked --no-fail-fast -- --test-threads 2
   linux:
     # Both chips, as people download a program for each.
     strategy:
@@ -61,7 +61,7 @@ jobs:
           key: cargo-${{ github.job }}-${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: sudo apt-get install -y -q zsh fish >/dev/null
-      - run: cargo test --locked -- --test-threads 2
+      - run: cargo test --locked --no-fail-fast -- --test-threads 2
       # What people download. It needs no library of the system, so it runs on every Linux.
       - name: Pack it
         run: |

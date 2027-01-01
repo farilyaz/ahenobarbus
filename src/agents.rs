@@ -117,7 +117,7 @@ fn conversations(id: Id) -> (usize, usize) {
         let changed = std::fs::metadata(f).and_then(|m| m.modified()).ok();
         changed.is_some_and(|at| SystemTime::now().duration_since(at).unwrap_or_default() < Duration::from_secs(20))
     };
-    (files.len(), files.iter().filter(|f| turns::codex(f, id.start).unwrap_or_else(|| fresh(f))).count())
+    (files.len(), files.iter().filter(|f| turns::codex(f, os::wall(id.start)).unwrap_or_else(|| fresh(f))).count())
 }
 
 pub fn find(t: &Table) -> Vec<Agent> {
@@ -183,7 +183,10 @@ mod tests {
 
     #[test]
     fn apps_are_named_like_people_know_them() {
+        #[cfg(target_os = "macos")]
         assert_eq!(app_name("/Applications/Claude.app/Contents/Frameworks/Claude Helper.app/x"), Some("Claude"));
+        #[cfg(target_os = "linux")]
+        assert_eq!(app_name("/usr/share/code/code"), Some("VS Code"));
         assert_eq!(app_name("/usr/bin/make"), None);
         assert_eq!(app_name("/x/Python.framework/Resources/Python.app/Contents/MacOS/Python"), None);
         assert_eq!(label("codex", Some("ChatGPT")), "Codex app");

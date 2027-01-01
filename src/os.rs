@@ -15,7 +15,7 @@ use crate::linux as system;
 use crate::mac as system;
 pub use system::{
     about, core_ticks, fast_cores, folder, front_app, graphics, has_cool_cores, id_of, is_stopped, now, open_files, pause_below,
-    processes, ram, services, set_slow, squeezed, swapped, CORES, FAST,
+    processes, ram, services, set_slow, squeezed, swapped, wall, CORES, FAST,
 };
 
 /// Identifies a process safely. Systems reuse pids, so a pid alone is not enough
@@ -206,7 +206,6 @@ pub fn share(before: [u32; 4], after: [u32; 4]) -> u32 {
 
 /// Such as `2026-12-26T04:05:00`, from microseconds.
 pub fn utc(at: u64) -> String {
-    let at = system::wall(at);
     unsafe {
         let at = (at / 1_000_000) as _;
         let mut tm = mem::zeroed();
