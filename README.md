@@ -1,11 +1,11 @@
 <div align="center">
 
-# ahenobarbus
+# ahenobarbus CLI
 
 **A load balancer for AI agents, for Mac and Windows.**
 
 Several Claude Code or Codex agents, and your computer lags, freezes or runs hot?<br>
-This small command-line tool makes them share. Complete on Mac, early on Windows.
+ahenobarbus CLI makes them share. You type `aheno`. Complete on Mac, early on Windows.
 
 [![CI](https://github.com/farilyaz/ahenobarbus/actions/workflows/ci.yml/badge.svg)](https://github.com/farilyaz/ahenobarbus/actions/workflows/ci.yml)
 [![Latest version](https://img.shields.io/github/v/release/farilyaz/ahenobarbus?label=version&color=lightgrey)](https://github.com/farilyaz/ahenobarbus/releases/latest)
@@ -130,14 +130,16 @@ That is one run each, on one Mac. [All tests, and what is not proven](docs/tests
 
 ## How it compares
 
-| | What it does | Where aheno differs |
+| | What it does | Where ahenobarbus differs |
 | --- | --- | --- |
-| Fewer agents, or doing nothing | Free, and often enough | aheno does it for you, across every agent on the Mac |
-| `taskpolicy -b` or `nice` | Lowers the priority of one command you name | aheno finds the heavy commands of every connected agent, and gives their speed back afterwards |
-| `cpulimit`, `cputhrottle` | Caps the CPU of one process | aheno slows or pauses whole jobs, and on a Mac also looks at memory and heat |
-| App Tamer and similar Mac apps | Throttles or pauses the apps you choose | aheno is a command-line tool for the builds and tests that agents start, with hooks and `aheno check` |
-| Queue tools such as Turnstile or heavyq | Make heavy commands take turns | aheno also slows and pauses jobs when a Mac gets warm or runs short of memory, and has an early Windows version |
-| A bigger Mac | More memory and more cores | aheno is free, and it does not make one build faster; the two go well together |
+| Fewer agents, or doing nothing | Free, and often enough | ahenobarbus does it for you, across every agent on the Mac |
+| `taskpolicy -b` or `nice` | Lowers the priority of one command you name | ahenobarbus finds the heavy commands of every connected agent, and gives their speed back afterwards |
+| `cpulimit`, `cputhrottle` | Caps the CPU of one process | ahenobarbus slows or pauses whole jobs, and on a Mac also looks at memory and heat |
+| App Tamer and similar Mac apps | Throttles or pauses the apps you choose | ahenobarbus is a command-line tool for the builds and tests that agents start, with hooks and `aheno check` |
+| Queue tools such as Turnstile or heavyq | Make heavy commands take turns | ahenobarbus also slows and pauses jobs when a Mac gets warm or runs short of memory, and has an early Windows version |
+| [RoboSled](https://github.com/robosled/robosled) | Starts builds and tests only when enough memory is free, also on Linux. In danger it stops the newest command that may be restarted, and runs it again later | ahenobarbus pauses jobs and continues them where they were, and also looks at heat |
+| [Agent Task Queue](https://github.com/block/agent-task-queue) by Block | An MCP server that runs expensive builds one at a time, on Mac and Linux | ahenobarbus uses hooks, so agents do not have to choose a special tool, and also acts on jobs that already run |
+| A bigger Mac | More memory and more cores | ahenobarbus is free, and it does not make one build faster; the two go well together |
 
 ## Questions
 
@@ -148,10 +150,10 @@ Each agent starts its own builds and tests and none of them knows about the othe
 No. The agents keep running. Only the heavy jobs they start wait, slow down or pause, and a paused job continues by itself.
 
 **How many Claude Code or Codex sessions can I run at once?**
-Count heavy jobs, not sessions. aheno allows one build or test run per 8 GB of memory or per 4 cores, whichever is more. On Windows it is one per 8 GB, unless you change it with `--slots`.
+Count heavy jobs, not sessions. ahenobarbus allows one build or test run per 8 GB of memory or per 4 cores, whichever is more. On Windows it is one per 8 GB, unless you change it with `--slots`.
 
 **Does it fix high memory use of Claude Code itself?**
-No. If one `claude` process alone uses many GB, restart that session and run `claude --continue`. aheno helps when the builds, tests and scripts of several agents fill the memory together.
+No. If one `claude` process alone uses many GB, restart that session and run `claude --continue`. ahenobarbus helps when the builds, tests and scripts of several agents fill the memory together.
 
 **Does it work on Windows?**
 Early and experimental. `aheno run` makes heavy commands take turns, hooks let Claude Code, Codex and Cursor wait up to 30 seconds for room, and `aheno check` looks at memory. Nothing runs in the background and nothing looks at heat yet.
@@ -171,6 +173,6 @@ On a Mac, `aheno uninstall` turns everything off and undoes its settings. On Win
 
 **Tried it?** `aheno log --share` prints how it went, without any names. [Tell me](https://github.com/farilyaz/ahenobarbus/issues/new?template=how-it-went.yml), also if it did not help.
 
-**If aheno helped you, a [star on GitHub](https://github.com/farilyaz/ahenobarbus) helps others find it.**
+**If ahenobarbus helped you, a [star on GitHub](https://github.com/farilyaz/ahenobarbus) helps others find it.**
 
 <sub>Named after the "bronze beards", the family of Nero, who is said to have played music while Rome burned. This one watches the heat.</sub>
