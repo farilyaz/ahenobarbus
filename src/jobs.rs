@@ -2,7 +2,7 @@
 use crate::{
     agents,
     lists::{self, List},
-    mac::{self, Id, Proc},
+    os::{self, Id, Proc},
 };
 use std::collections::{HashMap, HashSet};
 
@@ -59,8 +59,12 @@ fn is(list: &[&str], name: &str) -> bool {
 }
 
 pub fn is_agent(p: &Proc) -> bool {
+    is_agent_name(&p.name)
+}
+
+pub fn is_agent_name(name: &str) -> bool {
     // Case matters: "claude" is the agent, "Claude" is the desktop app.
-    is(AGENTS, &p.name) || lists::has(List::Agents, &p.name)
+    is(AGENTS, name) || lists::has(List::Agents, name)
 }
 
 /// Agents sometimes install permanent background services, labelled like
@@ -202,14 +206,14 @@ pub type Services = HashMap<i32, String>;
 pub fn all(t: &Table, kids: &Kids, only: Option<i32>, with_locals: bool, services: &Services) -> Vec<Work> {
     let (me, uid) = (std::process::id() as i32, unsafe { libc::getuid() });
     // An app that an agent opened is yours to use.
-    let marked = |pid| mac::started_by_agent(pid) && agents::app_name(&mac::path(pid)).is_none();
-    let mut work = find(t, kids, only, services, me, uid, &mac::args, &crate::is_queued, &marked);
+    let marked = |pid| os::started_by_agent(pid) && agents::app_name(&os::path(pid)).is_none();
+    let mut work = find(t, kids, only, services, me, uid, &os::args, &crate::is_queued, &marked);
     if with_locals && only.is_none() {
         let allowed = crate::guard::allowed_apps();
         let may = |p: &Proc| {
-            !allowed.is_empty() && agents::app_name(&mac::path(p.id.pid)).is_some_and(|a| allowed.iter().any(|n| n == a))
+            !allowed.is_empty() && agents::app_name(&os::path(p.id.pid)).is_some_and(|a| allowed.iter().any(|n| n == a))
         };
-        work.extend(locals(t, kids, services, &may, me, uid, &mac::args, &crate::is_queued));
+        work.extend(locals(t, kids, services, &may, me, uid, &os::args, &crate::is_queued));
     }
     work
 }

@@ -1,6 +1,6 @@
 //! A person decides what is turned on. In a terminal that is whoever types. An
 //! agent has none, so there a window on this Mac asks, and only a click says yes.
-use crate::{agents, jobs, mac};
+use crate::{agents, jobs, os};
 use std::{
     fs,
     io::{self, IsTerminal},
@@ -34,7 +34,7 @@ pub fn need(command: &str, what: &str, button: &str) -> io::Result<()> {
     let said_no = fs::metadata(file()).and_then(|m| m.modified()).ok();
     if said_no.and_then(|at| SystemTime::now().duration_since(at).ok()).is_some_and(|ago| ago < REST) {
         return Err(io::Error::other(format!(
-            "the person at this Mac said not now, so nothing was changed. Do not ask again. They can run this themselves: aheno {command}"
+            "the person at this computer said not now, so nothing was changed. Do not ask again. They can run this themselves: aheno {command}"
         )));
     }
     let who = asker().unwrap_or("An agent".into());
@@ -43,9 +43,9 @@ pub fn need(command: &str, what: &str, button: &str) -> io::Result<()> {
         Answer::No => {
             fs::create_dir_all(crate::home())?;
             fs::write(file(), "")?;
-            "the person at this Mac said not now, so nothing was changed. Do not ask again. They can run this themselves"
+            "the person at this computer said not now, so nothing was changed. Do not ask again. They can run this themselves"
         }
-        Answer::Silence => "nobody answered the window on this Mac, so nothing was changed. Tell the person, and try again when they are there, or ask them to run this in a terminal",
+        Answer::Silence => "nobody answered the window on this computer, so nothing was changed. Tell the person, and try again when they are there, or ask them to run this in a terminal",
         Answer::NoScreen => "a person has to decide this. Ask them to run this in a terminal",
     };
     Err(io::Error::other(format!("{why}: aheno {command}")))
@@ -57,7 +57,7 @@ fn file() -> PathBuf {
 
 /// The agent that runs this command.
 fn asker() -> Option<String> {
-    let table = mac::processes();
+    let table = os::processes();
     let mut at = table.get(&(std::process::id() as i32));
     for _ in 0..64 {
         let p = at?;
@@ -88,6 +88,7 @@ fn window(text: &str, button: &str) -> Answer {
 /// "Not now" is what the Return key does, so typing cannot say yes by accident.
 /// Texts are passed as arguments, never as script.
 #[cfg_attr(debug_assertions, allow(dead_code))]
+#[cfg(target_os = "macos")]
 fn ask(text: &str, button: &str, patience: u32) -> Answer {
     let script = [
         "on run argv",
@@ -108,6 +109,25 @@ fn ask(text: &str, button: &str, patience: u32) -> Answer {
         Ok("yes") => Answer::Yes,
         Ok("no") => Answer::No,
         Ok("silence") => Answer::Silence,
+        _ => Answer::NoScreen,
+    }
+}
+
+/// The same with zenity, which most desktops have. Its full path, as an agent could put another
+/// program of that name in front.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+#[cfg(target_os = "linux")]
+fn ask(text: &str, button: &str, patience: u32) -> Answer {
+    if ["DISPLAY", "WAYLAND_DISPLAY"].iter().all(|v| std::env::var_os(v).is_none_or(|v| v.is_empty())) {
+        return Answer::NoScreen;
+    }
+    let mut c = Command::new("/usr/bin/zenity");
+    c.args(["--question", "--title=aheno", "--no-markup", "--default-cancel", "--cancel-label=Not now", "--width=460"]);
+    c.args([format!("--text={text}"), format!("--ok-label={button}"), format!("--timeout={patience}")]);
+    match c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.code()) {
+        Ok(Some(0)) => Answer::Yes,
+        Ok(Some(1)) => Answer::No,
+        Ok(Some(5)) => Answer::Silence,
         _ => Answer::NoScreen,
     }
 }

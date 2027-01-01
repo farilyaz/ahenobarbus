@@ -22,7 +22,7 @@ fn latest() -> io::Result<String> {
     if let Some(v) = env::var("AHENO_TEST_LATEST").ok().filter(|_| cfg!(debug_assertions)) {
         return Ok(v);
     }
-    let out = Command::new("/usr/bin/curl")
+    let out = Command::new(if cfg!(target_os = "macos") { "/usr/bin/curl" } else { "curl" })
         .args(["-fsSIL", "--proto", "=https", "--max-time", "20", "-o", "/dev/null", "-w", "%{url_effective}", LATEST])
         .stderr(Stdio::null())
         .output()?;

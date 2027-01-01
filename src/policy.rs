@@ -1,5 +1,5 @@
 //! The decisions, kept free of system calls so they can be tested exactly.
-use crate::mac::Id;
+use crate::os::Id;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug)]
@@ -61,7 +61,7 @@ pub const PAUSE_BELOW: i32 = 15;
 pub const LITTLE: u64 = 64 << 20;
 const CRITICAL: &str = "memory pressure is critical";
 const RUNNING_OUT: &str = "memory is running out";
-const KEEPS_SWAPPING: &str = "the Mac keeps moving memory to the disk";
+const KEEPS_SWAPPING: &str = "the computer keeps moving memory to the disk";
 const SWAP_GROWS: &str = "swap is growing fast";
 const GETTING_WARM: State = State { health: Health::Strained, cause: Cause::Heat, why: "getting warm" };
 
@@ -76,7 +76,7 @@ pub fn assess(v: Vitals, swap_growth: u64, pause_below: i32) -> State {
     } else if v.disk_mb < SMALL_DISK && swap_growth >= 64 << 20 {
         s(Health::Danger, Cause::Memory, "the disk is almost too full for swap")
     } else if v.thermal >= 2 {
-        s(Health::Danger, Cause::Heat, "the Mac is overheating")
+        s(Health::Danger, Cause::Heat, "the computer is overheating")
     } else if v.thermal >= 1 {
         GETTING_WARM
     } else if v.free_pct < pause_below + 10 || swap_growth >= FAST_SWAP / 3 {
@@ -113,9 +113,9 @@ pub fn crisis(v: Vitals, swap_growth: u64, stalls: usize) -> Option<(Cause, &'st
     } else if v.disk_mb < SMALL_DISK / 5 && swap_growth >= 64 << 20 {
         Some((Cause::Memory, "The disk is almost full"))
     } else if stalls >= 3 {
-        Some((Cause::Memory, "Your Mac keeps freezing"))
+        Some((Cause::Memory, "Your computer keeps freezing"))
     } else if v.thermal >= 3 {
-        Some((Cause::Heat, "Your Mac is far too hot"))
+        Some((Cause::Heat, "Your computer is far too hot"))
     } else {
         None
     }
@@ -365,7 +365,7 @@ pub fn assess_strict(v: Vitals, swap_growth: u64, cpu: u32) -> State {
     let s = |health, cause, why| State { health, cause, why };
     match normal {
         State { health: Health::Danger, .. } => normal,
-        _ if v.thermal >= 1 => s(Health::Danger, Cause::Heat, "the Mac is getting warm"),
+        _ if v.thermal >= 1 => s(Health::Danger, Cause::Heat, "the computer is getting warm"),
         _ if cpu >= CPU_STOP => s(Health::Danger, Cause::Cpu, "CPU is near its limit"),
         State { health: Health::Strained, .. } => normal,
         _ if cpu >= CPU_HIGH => s(Health::Strained, Cause::Cpu, "CPU is busy"),
@@ -836,7 +836,7 @@ mod tests {
         };
         assert_eq!(after(35.0, 30), 0.5);
         assert_eq!(after(35.0, 10), 1.0, "it is alone");
-        assert_eq!(after(75.0, 70), 1.0, "this Mac can take it");
+        assert_eq!(after(75.0, 70), 1.0, "this computer can take it");
         assert_eq!(Budget::new(35.0).graphics(), 1.0, "nothing is known yet");
     }
     #[test]
@@ -971,7 +971,8 @@ mod tests {
     }
     #[test]
     fn a_small_job_does_not_take_the_place_of_the_last_big_one() {
-        let swapping = State { health: Health::Danger, cause: Cause::Memory, why: "the Mac keeps moving memory to the disk" };
+        let swapping =
+            State { health: Health::Danger, cause: Cause::Memory, why: "the computer keeps moving memory to the disk" };
         let jobs = [Job { big: false, ..job(1, None) }, job(2, None)];
         assert_eq!(decide(swapping, &jobs, MAX), Action::Wait);
         assert_eq!(decide(full(), &jobs, MAX), Action::Pause(id(2)), "critical is different");

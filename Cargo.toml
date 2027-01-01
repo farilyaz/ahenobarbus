@@ -37,7 +37,7 @@ pkg-url = "{ repo }/releases/download/v{ version }/{ name }-x86_64.tar.xz"
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-windows-x86_64.exe"
 pkg-fmt = "bin"
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 serde_json = { version = "1", features = ["preserve_order"] }
 

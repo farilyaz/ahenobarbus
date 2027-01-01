@@ -1,4 +1,4 @@
-//! Mac notifications: silence, unless your Mac is overloaded, about to crash or out of storage.
+//! Notifications: silence, unless your Mac is overloaded, about to crash or out of storage.
 //! What was said is kept in a file, so that a restart of the guard does not repeat it.
 use crate::policy;
 use std::{
@@ -85,7 +85,7 @@ impl Alerts {
         let step = policy::storage(free_mb, told).filter(|_| self.enabled)?;
         self.remember(STORAGE, Some(step));
         let text = format!(
-            "Only {:.1} GB of storage is left. Your agents can use that up soon, and then your Mac may hang. Empty the Trash, or delete old builds and downloads.",
+            "Only {:.1} GB of storage is left. Your agents can use that up soon, and then your computer may hang. Empty the trash, or delete old builds and downloads.",
             free_mb as f64 / 1000.0
         );
         show("aheno: your storage is almost full", &text);
@@ -102,13 +102,16 @@ fn show(title: &str, text: &str) {
         }
         return;
     }
-    let child = Command::new("/usr/bin/osascript")
-        .args(["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run"])
-        .args([text, title])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+    let mut c;
+    if cfg!(target_os = "macos") {
+        c = Command::new("/usr/bin/osascript");
+        c.args(["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run"]);
+        c.args([text, title]);
+    } else {
+        c = Command::new("notify-send");
+        c.args(["--app-name=aheno", "--", title, text]);
+    }
+    let child = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
     if let Ok(mut child) = child {
         thread::spawn(move || child.wait());
     }
@@ -117,7 +120,7 @@ fn show(title: &str, text: &str) {
 pub fn test() {
     show(
         "aheno",
-        "Notifications work. You only hear from me when your Mac is overloaded, about to crash, or almost out of storage.",
+        "Notifications work. You only hear from me when your computer is overloaded, about to crash, or almost out of storage.",
     );
     thread::sleep(Duration::from_secs(1));
 }

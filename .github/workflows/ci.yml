@@ -40,6 +40,51 @@ jobs:
           echo "AHENO_TEST_FISH=$fish" >>"$GITHUB_ENV"
       # All at once is too much for this small machine: it stops answering.
       - run: cargo test --locked -- --test-threads 2
+  linux:
+    # Both chips, as people download a program for each.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chip: x86_64, on: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { chip: arm64, on: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ github.job }}-${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles('Cargo.lock') }}
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: sudo apt-get install -y -q zsh fish >/dev/null
+      - run: cargo test --locked -- --test-threads 2
+      # What people download. It needs no library of the system, so it runs on every Linux.
+      - name: Pack it
+        run: |
+          rustup target add ${{ matrix.target }}
+          sh scripts/package-linux.sh ${{ matrix.chip }}
+      - name: Install it and let the real service work
+        run: sh tests/linux.sh dist ${{ github.event_name == 'workflow_dispatch' && 'memory' || '' }}
+      - name: Try it on other systems
+        run: |
+          for image in alpine:3 debian:stable-slim fedora:latest archlinux:latest; do
+            [ "$image ${{ matrix.chip }}" != "archlinux:latest arm64" ] || continue
+            docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/install.sh:/install.sh:ro" "$image" sh -c '
+              set -e
+              command -v curl >/dev/null || { apk add -q curl || { apt-get update -q && apt-get install -yq curl ca-certificates; }; } >/dev/null 2>&1
+              AHENO_FROM=file:///dist sh /install.sh
+              export PATH="$PATH:$HOME/.local/bin"
+              aheno --version && aheno check && aheno run true && aheno status' || { echo "failed on $image"; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.chip }}
+          path: dist
+          if-no-files-found: error
   windows:
     runs-on: windows-latest
     timeout-minutes: 10

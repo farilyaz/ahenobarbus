@@ -1,6 +1,6 @@
 //! `aheno run`: heavy commands take turns. Turns are file locks, so macOS frees
 //! them even if we crash.
-use crate::{mac, mode};
+use crate::{mode, os};
 use std::{
     fs::{File, OpenOptions},
     io,
@@ -48,7 +48,7 @@ fn free_slot(slots: usize) -> io::Result<Option<File>> {
 
 /// One heavy job per 8 GB of memory.
 pub fn default_slots() -> usize {
-    ((mac::ram() >> 30) / 8).max(1) as usize
+    ((os::ram() >> 30) / 8).max(1) as usize
 }
 
 /// Waits for the job, and explains a pause to whoever started it. To an agent a
@@ -62,7 +62,7 @@ fn wait(pid: i32) -> io::Result<ExitStatus> {
         let mut status = 0;
         match unsafe { libc::waitpid(pid, &mut status, how) } {
             0 => {
-                if mac::is_stopped(pid) {
+                if os::is_stopped(pid) {
                     thread::sleep(Duration::from_millis(100));
                 } else {
                     paused = false;
@@ -83,7 +83,7 @@ fn wait(pid: i32) -> io::Result<ExitStatus> {
                     continue;
                 }
                 // The running guard holds this lock.
-                let who = if matches!(try_lock("guard"), Ok(None)) { "to protect this Mac" } else { "by another program" };
+                let who = if matches!(try_lock("guard"), Ok(None)) { "to protect this computer" } else { "by another program" };
                 eprintln!("aheno: paused {who}. The job is safe and continues by itself. Do not kill or restart it.");
             }
             _ => return Ok(ExitStatus::from_raw(status)),
@@ -124,7 +124,7 @@ fn turn(slots: usize, max_wait: Duration) -> io::Result<Option<File>> {
         if !strict && since.elapsed() >= max_wait {
             break;
         }
-        tell(&if strict { format!("strict mode: {}", state.why) } else { "your Mac is almost out of memory".into() });
+        tell(&if strict { format!("strict mode: {}", state.why) } else { "your computer is almost out of memory".into() });
         thread::sleep(Duration::from_millis(500));
     }
     drop(line);

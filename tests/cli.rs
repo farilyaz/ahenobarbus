@@ -1,4 +1,4 @@
-#![cfg(target_os = "macos")]
+#![cfg(unix)]
 
 //! End-to-end checks using `sleep` as the "heavy" job and a made-up emergency.
 use std::{
@@ -25,19 +25,43 @@ struct Lab {
     secs: String,
 }
 
+#[cfg(target_os = "macos")]
 fn info(pid: i32) -> Option<libc::proc_bsdinfo> {
     let mut b: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
     let size = std::mem::size_of_val(&b) as i32;
     let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&mut b as *mut libc::proc_bsdinfo).cast(), size) };
     (n == size).then_some(b)
 }
+#[cfg(target_os = "macos")]
 fn start_of(pid: i32) -> u64 {
     info(pid).map_or(0, |b| b.pbi_start_tvsec * 1_000_000 + b.pbi_start_tvusec)
 }
 /// PROC_FLAG_EXT_DARWINBG, read independently of the program under test.
+#[cfg(target_os = "macos")]
 fn is_slowed(pid: i32) -> bool {
     info(pid).is_some_and(|b| b.pbi_flags & 0x10000 != 0)
 }
+
+#[cfg(target_os = "linux")]
+fn start_of(pid: i32) -> u64 {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+    stat.rsplit(')').next().unwrap().split_whitespace().nth(19).unwrap().parse::<u64>().unwrap() * 10_000
+}
+/// Does it have fewer cores than the first process?
+#[cfg(target_os = "linux")]
+fn is_slowed(pid: i32) -> bool {
+    let cores = |pid| sh(&format!("nproc --all >/dev/null; taskset -cp {pid} | sed 's/.*: //'"));
+    cores(pid) != cores(1)
+}
+/// What the release offers for this system.
+const SHOP: &str = if cfg!(target_os = "linux") {
+    "for c in arm64 x86_64; do f=aheno-linux-$c.tar.gz; tar czf $f aheno; shasum -a 256 $f > $f.sha256; done"
+} else {
+    "for c in arm64 x86_64; do f=aheno-$c.tar.xz; tar cJf $f aheno; shasum -a 256 $f > $f.sha256; done"
+};
+const LINUX: bool = cfg!(target_os = "linux");
+const SERVICE: &str =
+    if LINUX { ".config/systemd/user/aheno.service" } else { "Library/LaunchAgents/io.github.farilyaz.ahenobarbus.plist" };
 
 /// `aheno run` with made-up vitals, so the real state of this Mac never matters.
 fn run_in(dir: &PathBuf, vitals: &str) -> Command {
@@ -573,7 +597,7 @@ fn an_agent_hears_about_a_pause_and_can_ask_why() {
     assert!(!child.is_empty());
     sh(&format!("kill -STOP {child}"));
     let read = || fs::read_to_string(&said).unwrap();
-    wait_for("the explanation", || read().contains("aheno: paused to protect this Mac"));
+    wait_for("the explanation", || read().contains("aheno: paused to protect this computer"));
     sh(&format!("kill -CONT {child}"));
     wait_for("the good news", || read().contains("aheno: continuing"));
     assert_eq!(job.wait().unwrap().code(), Some(5), "the exit code survives a pause");
@@ -638,7 +662,10 @@ fn only_a_person_can_turn_protection_on() {
         let (code, said) = ask_person(&dir, &bin, command, "silence");
         assert!(code == Some(2) && said.contains("nobody answered"), "{said}");
     }
-    assert!(!dir.join("Library").exists() && !dir.join(".claude/settings.json").exists(), "nothing may change");
+    assert!(
+        !dir.join("Library").exists() && !dir.join(".config").exists() && !dir.join(".claude/settings.json").exists(),
+        "nothing may change"
+    );
     // Yes means yes, and after a no it cannot be asked again right away.
     assert_eq!(ask_person(&dir, &bin, "mode strict", "yes").0, Some(0));
     assert_eq!(fs::read_to_string(dir.join("mode")).unwrap().trim(), "strict");
@@ -673,12 +700,12 @@ fn in_terminal(dir: &std::path::Path, bin: &std::path::Path, command: &str, keys
 fn one_yes_turns_everything_on_and_uninstall_leaves_nothing() {
     let dir = temp("yes");
     let settings = dir.join(".claude/settings.json");
-    let service = dir.join("Library/LaunchAgents/io.github.farilyaz.ahenobarbus.plist");
+    let service = dir.join(SERVICE);
     let before = "{\n  \"model\": \"opus\"\n}\n";
     fs::create_dir_all(dir.join(".claude")).unwrap();
     fs::write(&settings, before).unwrap();
     let calls = dir.join("calls");
-    fs::write(dir.join("launchctl"), format!("#!/bin/sh\necho \"$1\" >> '{}'\n", calls.display())).unwrap();
+    fs::write(dir.join("launchctl"), format!("#!/bin/sh\necho \"$@\" >> '{}'\n", calls.display())).unwrap();
     sh(&format!("chmod +x '{}'", dir.join("launchctl").display()));
     let bin = dir.join("aheno");
     fs::copy(BIN, &bin).unwrap();
@@ -693,7 +720,7 @@ fn one_yes_turns_everything_on_and_uninstall_leaves_nothing() {
     assert!(code == Some(0) && said.contains("It is on. You can close this window"), "{said}");
     let plist = fs::read_to_string(&service).unwrap();
     assert!(plist.contains("--enforce") && plist.contains(&*bin.to_string_lossy()), "{plist}");
-    assert!(fs::read_to_string(&calls).unwrap().contains("bootstrap"));
+    assert!(fs::read_to_string(&calls).unwrap().contains(if LINUX { "--user enable aheno.service" } else { "bootstrap" }));
     let connected = fs::read_to_string(&settings).unwrap();
     assert!(connected.contains("hook") && connected.contains("opus"), "{connected}");
 
@@ -725,8 +752,7 @@ fn a_first_install_works_in_the_next_window() {
     let shop = dir.join("shop");
     fs::create_dir_all(&shop).unwrap();
     fs::copy(BIN, shop.join("aheno")).unwrap();
-    let each = "f=aheno-$c.tar.xz; tar cJf $f aheno; shasum -a 256 $f > $f.sha256";
-    sh(&format!("cd '{}'; for c in arm64 x86_64; do {each}; done", shop.display()));
+    sh(&format!("cd '{}'; {SHOP}", shop.display()));
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh");
     // Nothing here may restart a real guard.
     let (fake, called) = (dir.join("fake"), dir.join("called"));
@@ -746,16 +772,20 @@ fn a_first_install_works_in_the_next_window() {
     let works = |home: &str, shell: &str| {
         let home = dir.join(home);
         let mut c = Command::new(shell);
-        c.args(["-l", "-c", "aheno --version"]).env_clear().env("HOME", &home).env("PATH", "/usr/bin:/bin");
+        c.args([if LINUX { "-i" } else { "-l" }, "-c", "aheno --version"])
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin");
         c.output().unwrap().status.success()
     };
     fs::create_dir_all(dir.join("zsh")).unwrap();
-    fs::write(dir.join("zsh/.zprofile"), "export MINE=1").unwrap();
+    let rc = if LINUX { ".zshrc" } else { ".zprofile" };
+    fs::write(dir.join("zsh").join(rc), "export MINE=1").unwrap();
     for _ in 0..2 {
         let (ok, said) = install("zsh", "/bin/zsh");
         assert!(ok && works("zsh", "/bin/zsh"), "{said}");
     }
-    let profile = fs::read_to_string(dir.join("zsh/.zprofile")).unwrap();
+    let profile = fs::read_to_string(dir.join("zsh").join(rc)).unwrap();
     assert!(profile.starts_with("export MINE=1\n") && profile.lines().count() == 2, "{profile}");
 
     // bash must keep reading the file it has.
@@ -763,7 +793,7 @@ fn a_first_install_works_in_the_next_window() {
     fs::write(dir.join("bash/.profile"), "export MINE=1\n").unwrap();
     let (ok, said) = install("bash", "/bin/bash");
     assert!(ok && works("bash", "/bin/bash") && !dir.join("bash/.bash_profile").exists(), "{said}");
-    let fish = std::env::var("AHENO_TEST_FISH").unwrap_or("/opt/homebrew/bin/fish".into());
+    let fish = std::env::var("AHENO_TEST_FISH").unwrap_or(if LINUX { "/usr/bin/fish" } else { "/opt/homebrew/bin/fish" }.into());
     if PathBuf::from(&fish).exists() {
         let fish = fish.as_str();
         let (ok, said) = install("fish", fish);
@@ -773,10 +803,10 @@ fn a_first_install_works_in_the_next_window() {
     }
     // With protection on. The guard switches by itself, but the oldest versions cannot.
     let on = dir.join("on");
-    fs::create_dir_all(on.join("Library/LaunchAgents")).unwrap();
+    fs::create_dir_all(on.join(SERVICE).parent().unwrap()).unwrap();
     fs::create_dir_all(on.join(".local/bin")).unwrap();
-    fs::write(on.join("Library/LaunchAgents/io.github.farilyaz.ahenobarbus.plist"), "").unwrap();
-    for (old, restarts) in [("0.4.1", false), ("0.2.2", true)] {
+    fs::write(on.join(SERVICE), "").unwrap();
+    for (old, restarts) in [("0.4.1", false), ("0.2.2", !LINUX)] {
         fs::write(on.join(".local/bin/aheno"), format!("#!/bin/sh\necho aheno {old}\n")).unwrap();
         sh(&format!("chmod +x '{}/.local/bin/aheno'", on.display()));
         let (ok, said) = install("on", "/bin/zsh");
@@ -788,7 +818,7 @@ fn a_first_install_works_in_the_next_window() {
 
     sh(&format!("rm '{}'/*.tar.*", shop.display()));
     let (ok, said) = install("none", "/bin/zsh");
-    assert!(!ok && said.contains("Nothing was installed") && !dir.join("none/.zprofile").exists(), "{said}");
+    assert!(!ok && said.contains("Nothing was installed") && !dir.join("none").join(rc).exists(), "{said}");
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -803,8 +833,7 @@ fn update_installs_only_what_is_newer_and_undamaged() {
     let ours = bin.join("aheno");
     fs::copy(BIN, &ours).unwrap();
     fs::write(shop.join("aheno"), "#!/bin/sh\necho aheno 99.0.0\n").unwrap();
-    let pack =
-        "chmod +x aheno; for c in arm64 x86_64; do f=aheno-$c.tar.xz; tar cJf $f aheno; shasum -a 256 $f > $f.sha256; done";
+    let pack = format!("chmod +x aheno; {SHOP}");
     sh(&format!("cd '{}'; {pack}", shop.display()));
     let update = |program: &std::path::Path, latest: &str| {
         let mut c = Command::new(program);
@@ -821,7 +850,8 @@ fn update_installs_only_what_is_newer_and_undamaged() {
     }
     assert!(!update(&ours, "<html>").0);
     for c in ["arm64", "x86_64"] {
-        fs::write(shop.join(format!("aheno-{c}.tar.xz.sha256")), format!("{}  aheno-{c}.tar.xz\n", "0".repeat(64))).unwrap();
+        let file = if LINUX { format!("aheno-linux-{c}.tar.gz") } else { format!("aheno-{c}.tar.xz") };
+        fs::write(shop.join(format!("{file}.sha256")), format!("{}  {file}\n", "0".repeat(64))).unwrap();
     }
     let (ok, said) = update(&ours, "99.0.0");
     assert!(!ok && said.contains("damaged") && said.contains("You still have"), "{said}");

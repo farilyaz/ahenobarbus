@@ -1,7 +1,7 @@
 //! The safety net. A tiny helper process remembers what is paused or slowed. If
 //! the guard dies for any reason, even `kill -9`, the pipe closes and everything
 //! resumes.
-use crate::mac::{self, Id};
+use crate::os::{self, Id};
 use std::{
     collections::HashSet,
     fs,
@@ -89,8 +89,8 @@ pub fn main() {
 
 fn restore(ids: impl Iterator<Item = Id>) -> usize {
     ids.filter(|id| {
-        mac::set_slow(*id, false);
-        mac::signal(*id, libc::SIGCONT)
+        os::set_slow(*id, false);
+        os::signal(*id, libc::SIGCONT)
     })
     .count()
 }

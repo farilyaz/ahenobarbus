@@ -2,7 +2,7 @@
 //! that: nothing heavy starts without room, and agent jobs give way before the
 //! CPU, the heat or the memory gets near its limit.
 use crate::{
-    mac,
+    os,
     policy::{self, Cause, Health, State},
 };
 use std::{fs, io, thread, time::Duration};
@@ -24,11 +24,11 @@ pub fn set(strict: bool) -> io::Result<()> {
 /// because CPU use only exists over time.
 pub fn no_room() -> Option<State> {
     if strict() {
-        let before = mac::cpu_ticks();
+        let before = os::cpu_ticks();
         thread::sleep(Duration::from_secs(1));
-        let cpu = mac::cpu_percent(before, mac::cpu_ticks());
-        return policy::closed(policy::assess_strict(mac::vitals(), 0, cpu), cpu);
+        let cpu = os::cpu_percent(before, os::cpu_ticks());
+        return policy::closed(policy::assess_strict(os::vitals(), 0, cpu), cpu);
     }
-    let s = policy::assess(mac::vitals(), 0, policy::PAUSE_BELOW);
+    let s = policy::assess(os::vitals(), 0, os::pause_below());
     (s.health == Health::Danger && s.cause == Cause::Memory).then_some(s)
 }

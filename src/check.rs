@@ -2,7 +2,7 @@
 use crate::{
     guard,
     handover::{self, Now},
-    jobs, mac, mode,
+    jobs, mode, os,
     policy::{self, Cause, Health, State},
     ui,
 };
@@ -52,7 +52,7 @@ fn handling(guard: &str, slowed: usize, paused: usize) -> String {
     let done = match (slowed, paused) {
         _ if guard == "watching only" => return "Nothing: the guard only watches and writes a log.".into(),
         _ if guard != "on" => {
-            return "Nothing: the guard is off. If this Mac struggles, ask the person whether to turn it on with: aheno setup"
+            return "Nothing: the guard is off. If this computer struggles, ask the person whether to turn it on with: aheno setup"
                 .into()
         }
         (0, 0) => return "Nothing is held back.".into(),
@@ -65,8 +65,8 @@ fn handling(guard: &str, slowed: usize, paused: usize) -> String {
 
 /// Prints the answer and returns the exit code: 0 to go ahead, 75 to wait.
 pub fn run(json: bool) -> i32 {
-    let v = mac::vitals();
-    let state = policy::assess(v, 0, policy::PAUSE_BELOW);
+    let v = os::vitals();
+    let state = policy::assess(v, 0, os::pause_below());
     let (state, answer) = match mode::no_room().filter(|_| mode::strict()) {
         Some(closed) => (closed, Answer::Wait),
         None => (state, Answer::to(state)),
@@ -75,7 +75,7 @@ pub fn run(json: bool) -> i32 {
     let paused = held.iter().filter(|h| h.paused).count();
     let handled = handling(ui::guard_mode(), held.len() - paused, paused);
     let short = state.cause == Cause::Memory;
-    let table = if held.is_empty() && !short { Default::default() } else { mac::processes() };
+    let table = if held.is_empty() && !short { Default::default() } else { os::processes() };
     // The agent that asks may have started some of them.
     let me = jobs::owner(std::process::id() as i32, &table);
     let own = |h: &Now| me.pid > 0 && jobs::owner(h.id.pid, &table) == me;

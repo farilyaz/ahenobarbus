@@ -3,8 +3,8 @@
 use crate::{
     agents, guard, jobs,
     lists::{self, List},
-    mac::{self, now},
     mode,
+    os::{self, now},
     policy::{self, Cause, Health, Room},
     queue, sizes,
 };
@@ -316,7 +316,7 @@ pub fn heavy_words(words: &[String]) -> Option<String> {
 /// A heavy command an agent is running right now.
 struct Running {
     agent: i32,
-    shell: mac::Id,
+    shell: os::Id,
     name: String,
     cpu_ns: u64,
     stopped: bool,
@@ -334,7 +334,7 @@ struct Scene {
 }
 
 /// Agents keep shells around that built something once, and now only wait for the next change.
-fn only_waits(shell: &mac::Proc, tree: &[&mac::Proc], now: u64) -> bool {
+fn only_waits(shell: &os::Proc, tree: &[&os::Proc], now: u64) -> bool {
     let age = now.saturating_sub(shell.id.start);
     let cpu = tree.iter().map(|p| p.cpu_ns / 1000).sum::<u64>();
     // A shell can also do the work itself.
@@ -342,17 +342,17 @@ fn only_waits(shell: &mac::Proc, tree: &[&mac::Proc], now: u64) -> bool {
 }
 
 /// Only in its first two minutes. After that it probably needs less than last time.
-fn coming(shell: mac::Id, mem: u64) -> u64 {
+fn coming(shell: os::Id, mem: u64) -> u64 {
     if now().saturating_sub(shell.start) > 120_000_000 {
         return 0;
     }
-    let args = mac::args(shell.pid);
-    let usual = heavy_words(&args).and_then(|n| sizes::expect(&n, &project(&args, mac::folder(shell.pid)?))).unwrap_or(0);
+    let args = os::args(shell.pid);
+    let usual = heavy_words(&args).and_then(|n| sizes::expect(&n, &project(&args, os::folder(shell.pid)?))).unwrap_or(0);
     usual.saturating_sub(mem)
 }
 
 fn scene() -> Scene {
-    let table = mac::processes();
+    let table = os::processes();
     let kids = jobs::children(&table);
     let testing = env::var_os("AHENO_TEST_AGENTS").is_some();
     // One that only rests for a few seconds still has its turn.
@@ -366,7 +366,7 @@ fn scene() -> Scene {
         while let Some(pid) = visit.pop() {
             let Some(p) = table.get(&pid).filter(|p| !jobs::is_agent(p)) else { continue };
             // Often a shell, but `zsh -c make` turns into `make` itself.
-            if let Some(name) = heavy_words(&mac::args(pid)) {
+            if let Some(name) = heavy_words(&os::args(pid)) {
                 let all = jobs::tree(pid, &kids);
                 let parts = || all.iter().filter_map(|k| table.get(k));
                 if only_waits(p, &parts().collect::<Vec<_>>(), now()) {
@@ -382,7 +382,7 @@ fn scene() -> Scene {
             }
         }
     }
-    let started = |p: &&mac::Proc| !testing && !counted.contains(&p.id.pid) && crate::is_queued(p);
+    let started = |p: &&os::Proc| !testing && !counted.contains(&p.id.pid) && crate::is_queued(p);
     let queued = table.values().filter(started).filter_map(|p| {
         // Without a child it is still waiting itself.
         let job = kids.get(&p.id.pid)?.iter().filter_map(|k| table.get(k)).min_by_key(|k| k.id.start)?;
@@ -497,7 +497,7 @@ fn note(pid: u32) -> PathBuf {
 
 /// Commands that are waiting for room: what they are, and who waits.
 pub struct Waiting {
-    pub id: mac::Id,
+    pub id: os::Id,
     pub name: String,
     /// Seconds it usually runs.
     takes: u64,
@@ -508,7 +508,7 @@ pub fn waiting() -> Vec<Waiting> {
     dir.flatten()
         .filter_map(|f| {
             let pid = f.file_name().to_str()?.parse::<i32>().ok()?;
-            let id = mac::id_of(pid).filter(|_| mac::args(pid).get(1).is_some_and(|a| a == "hook"));
+            let id = os::id_of(pid).filter(|_| os::args(pid).get(1).is_some_and(|a| a == "hook"));
             if id.is_none() {
                 let _ = fs::remove_file(f.path()); // It was stopped while waiting.
             }
@@ -537,10 +537,10 @@ fn wait_in_line(name: &str, needs: Option<u64>, takes: u64, slots: usize, max: D
     let strict = mode::strict();
     let since = Instant::now();
     let first = scene();
-    let mine = mac::id_of(std::process::id() as i32);
+    let mine = os::id_of(std::process::id() as i32);
     // First come, first served, but short ones may overtake: it counts when a command came
     // plus how long it takes. A long one still gets its turn, however many short ones come.
-    let place = |id: mac::Id, takes: u64| (id.start + takes.min(LONG + 1) * 1_000_000, id.pid);
+    let place = |id: os::Id, takes: u64| (id.start + takes.min(LONG + 1) * 1_000_000, id.pid);
     // One that waits for much memory lets all others pass that fit, until its time is up.
     let takes_now = std::cell::Cell::new(takes);
     let tell = |n: u64| {
@@ -558,16 +558,16 @@ fn wait_in_line(name: &str, needs: Option<u64>, takes: u64, slots: usize, max: D
             why = Some(reason);
             fs::create_dir_all(crate::home().join("waiting"))?;
             tell(takes_now.get())?;
-            mac::remember();
+            os::remember();
         }
         // Every look goes through all processes, so look less often once it takes longer.
         thread::sleep(Duration::from_millis(if since.elapsed() < Duration::from_secs(5) { 400 } else { 1000 }));
         Ok(())
     };
-    let ram = mac::ram();
+    let ram = os::ram();
     let mut line = None;
-    let mut meters: HashMap<mac::Id, Meter> = HashMap::new();
-    let (mut ticks, mut ticks_at, mut spare, mut measured) = (mac::cpu_ticks(), Instant::now(), false, false);
+    let mut meters: HashMap<os::Id, Meter> = HashMap::new();
+    let (mut ticks, mut ticks_at, mut spare, mut measured) = (os::cpu_ticks(), Instant::now(), false, false);
     loop {
         let late = since.elapsed() >= max + GIVE_UP;
         if takes_now.get() != takes && since.elapsed() >= max {
@@ -589,12 +589,12 @@ fn wait_in_line(name: &str, needs: Option<u64>, takes: u64, slots: usize, max: D
         // The first look only needs to be long enough to be right.
         if ticks_at.elapsed() >= Duration::from_millis(if measured { 1000 } else { FIRST }) {
             measured = true;
-            let new = mac::cpu_ticks();
-            spare = mac::cpu_percent(ticks, new) < 70;
+            let new = os::cpu_ticks();
+            spare = os::cpu_percent(ticks, new) < 70;
             (ticks, ticks_at) = (new, Instant::now());
         }
         let s = scene();
-        let vitals = mac::vitals();
+        let vitals = os::vitals();
         let state = policy::assess(vitals, 0, policy::PAUSE_BELOW);
         let roomy = spare && !strict && state.health == Health::Calm;
         let queued: Vec<&str> =
@@ -678,9 +678,9 @@ fn new_agent() {
         if since.elapsed() >= patience {
             guard::log(&format!("refused one more agent: {}", state.why));
             let full = if state.cause == Cause::Memory && state.health == Health::Danger {
-                "This Mac is almost out of memory".into()
+                "This computer is almost out of memory".into()
             } else {
-                format!("This Mac is in strict mode and has no room now ({})", state.why)
+                format!("This computer is in strict mode and has no room now ({})", state.why)
             };
             return deny(&format!("{full}, so aheno did not start another agent. Continue with the agents you have, or do this step yourself, and try again in a few minutes."));
         }
@@ -736,7 +736,7 @@ fn check_command(input: &serde_json::Value, slots: usize, max: Duration, cursor:
         Ok(Turn::Go(Some(why))) => why,
         Ok(Turn::No(why)) => {
             guard::log(&format!("did not start {name} after {seconds} s: {why}"));
-            return Some(format!("aheno did not start `{name}`: this Mac is in strict mode and had no room for {seconds} s, because {why}. Nothing is broken. Do something light, and try the same command again in a few minutes."));
+            return Some(format!("aheno did not start `{name}`: this computer is in strict mode and had no room for {seconds} s, because {why}. Nothing is broken. Do something light, and try the same command again in a few minutes."));
         }
         _ => return None,
     };
@@ -777,9 +777,9 @@ mod tests {
 
     #[test]
     fn a_shell_that_only_waits_is_no_build() {
-        let any = mac::processes().into_values().next().unwrap();
+        let any = os::processes().into_values().next().unwrap();
         let program =
-            |start, name: &str, cpu_ns| mac::Proc { id: mac::Id { pid: 3, start }, name: name.into(), cpu_ns, ..any.clone() };
+            |start, name: &str, cpu_ns| os::Proc { id: os::Id { pid: 3, start }, name: name.into(), cpu_ns, ..any.clone() };
         let waits = |start, name: &str, cpu_ns| {
             let (shell, child) = (program(start, "zsh", 0), program(start, name, cpu_ns));
             only_waits(&shell, &[&shell, &child], 60_000_000)
@@ -959,7 +959,7 @@ mod tests {
         let run = |agent, start| Running {
             agent,
             name: String::new(),
-            shell: mac::Id { pid: 9, start },
+            shell: os::Id { pid: 9, start },
             cpu_ns: 0,
             stopped: false,
             coming: 0,

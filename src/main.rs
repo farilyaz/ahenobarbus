@@ -1,5 +1,5 @@
-#[cfg(not(any(target_os = "macos", windows)))]
-compile_error!("aheno supports macOS and Windows only.");
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+compile_error!("aheno supports macOS, Linux and Windows only.");
 
 #[cfg(windows)]
 mod windows;
@@ -8,94 +8,98 @@ fn main() {
     windows::main();
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod agents;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod alert;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod balance;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod bars;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod byhand;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod check;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod complete;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod connect;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod consent;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod fair;
 #[cfg(target_os = "macos")]
 mod gpu;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod guard;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod handover;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod help;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod history;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod jobs;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod keeper;
-#[cfg(target_os = "macos")]
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(unix)]
 mod lists;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod login;
 #[cfg(target_os = "macos")]
 mod mac;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod mode;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
+mod os;
+#[cfg(unix)]
 mod policy;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod queue;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod setup;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod sizes;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod turns;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod ui;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod update;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod volcano;
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use std::{env, path::PathBuf, time::Duration};
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub fn home() -> PathBuf {
     env::var_os("AHENO_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".aheno"))
 }
 
-#[cfg(target_os = "macos")]
-pub fn is_queued(p: &mac::Proc) -> bool {
-    p.name == "aheno" && mac::args(p.id.pid).get(1).is_some_and(|a| a == "run")
+#[cfg(unix)]
+pub fn is_queued(p: &os::Proc) -> bool {
+    p.name == "aheno" && os::args(p.id.pid).get(1).is_some_and(|a| a == "run")
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn fail(msg: &str) -> ! {
     eprintln!("aheno: {msg}");
     std::process::exit(2)
 }
 
 /// The result, or the end with the reason.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn or_fail<T>(result: std::io::Result<T>) -> T {
     result.unwrap_or_else(|e| fail(&e.to_string()))
 }
 
 /// For commands whose only option is `--json`.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn json(command: &str, rest: &[String]) -> bool {
     let mut json = false;
     if let Some(extra) = options(rest, &["--json"], &mut |_, _| json = true).first() {
@@ -105,7 +109,7 @@ fn json(command: &str, rest: &[String]) -> bool {
 }
 
 /// `--slots` and `--max-wait`, and what comes after them.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn turns(rest: &[String], wait: u64) -> (usize, Duration, &[String]) {
     let (mut slots, mut wait) = (queue::default_slots(), wait);
     let left = options(rest, &["--slots", "--max-wait"], &mut |k, n| match k {
@@ -116,7 +120,7 @@ fn turns(rest: &[String], wait: u64) -> (usize, Duration, &[String]) {
 }
 
 /// Takes `--name <number>` options from the front; returns what is left.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn options<'a>(mut a: &'a [String], known: &[&str], set: &mut dyn FnMut(&str, u64)) -> &'a [String] {
     while let Some(flag) = a.first().filter(|f| f.starts_with("--") && *f != "--") {
         if ["--enforce", "--watch", "--no-notify", "--json", "--agents-only", "--today", "--share"].contains(&flag.as_str())
@@ -137,10 +141,10 @@ fn options<'a>(mut a: &'a [String], known: &[&str], set: &mut dyn FnMut(&str, u6
 }
 
 /// `aheno apps`, `aheno apps allow Firefox`, `aheno apps forbid Firefox`
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn apps(rest: &[String]) {
     let mut allowed = guard::allowed_apps();
-    let sizes = guard::app_sizes(&mac::processes());
+    let sizes = guard::app_sizes(&os::processes());
     match rest {
         [] => {
             println!("\n  Apps by memory. None is ever paused unless you allow it.\n");
@@ -170,7 +174,7 @@ fn apps(rest: &[String]) {
             } else {
                 or_fail(consent::need(
                     &format!("apps allow {name}"),
-                    &format!("may {name} be paused when this Mac runs out of memory? It goes on by itself afterwards."),
+                    &format!("may {name} be paused when this computer runs out of memory? It goes on by itself afterwards."),
                     "Allow",
                 ));
                 if NEVER.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
@@ -194,27 +198,27 @@ fn apps(rest: &[String]) {
     );
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn leftovers() {
-    let table = mac::processes();
+    let table = os::processes();
     let uid = unsafe { libc::getuid() };
-    let services = mac::services();
+    let services = os::services();
     let user_home = env::var("HOME").unwrap_or_default();
     // Something you or an agent built or ran, rather than an installed app.
     let homemade = |pid: i32| {
-        let mut path = mac::path(pid);
+        let mut path = os::path(pid);
         if path.is_empty() {
             // The program was rebuilt or deleted while this old copy kept running.
-            path = mac::args(pid).into_iter().next().unwrap_or_default();
+            path = os::args(pid).into_iter().next().unwrap_or_default();
             if path.contains('/') && !path.starts_with('/') {
                 return true;
             }
         }
         path.starts_with(&user_home) && !path.starts_with(&format!("{user_home}/Library/")) && !path.contains(".app/")
     };
-    let now = mac::now();
+    let now = os::now();
     let kids = jobs::children(&table);
-    let row = |p: &mac::Proc, name: &str| {
+    let row = |p: &os::Proc, name: &str| {
         let mem: u64 = jobs::tree(p.id.pid, &kids).iter().filter_map(|k| table.get(k)).map(|k| k.mem).sum();
         let hours = now.saturating_sub(p.id.start) / 3_600_000_000;
         let age = if hours >= 48 { format!("{} days", hours / 24) } else { format!("{hours} h") };
@@ -246,7 +250,7 @@ fn leftovers() {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn main() {
     let a: Vec<String> = env::args().skip(1).collect();
     let rest = a.get(1..).unwrap_or(&[]);
@@ -322,7 +326,8 @@ fn main() {
                 flags.push("--enforce".into());
             }
             let command = [&["install".to_string()], rest].concat().join(" ");
-            let what = format!("turn on protection for this Mac?\n\n{}\n\nUndo it with: aheno uninstall", setup::ABOUT_GUARD);
+            let what =
+                format!("turn on protection for this computer?\n\n{}\n\nUndo it with: aheno uninstall", setup::ABOUT_GUARD);
             or_fail(login::program().and_then(|_| consent::need(&command, &what, "Turn on")));
             or_fail(login::install(&flags));
             println!(
@@ -363,7 +368,7 @@ fn main() {
                 notify: true,
                 cpu_cap: ui::CPU_CAP,
                 only: None,
-                pause_below: policy::PAUSE_BELOW,
+                pause_below: os::pause_below(),
                 min_mb: 200,
                 min_cpu: 50,
                 max_pause: Duration::from_secs(90),

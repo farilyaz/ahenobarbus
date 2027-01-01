@@ -3,7 +3,7 @@ use crate::{
     agents::{self, App},
     balance,
     bars::{self, ink, Cells, Hue, Ink, PAST, WIDE},
-    byhand, jobs, keeper, lists, mac,
+    byhand, jobs, keeper, lists, os,
     policy::{self, Health},
     queue,
     volcano::{Scene, Volcano},
@@ -164,7 +164,7 @@ struct Row {
     pid: i32,
     start: u64,
     /// All of them, if there are several.
-    ids: Vec<mac::Id>,
+    ids: Vec<os::Id>,
     count: usize,
     /// Percent of the whole Mac, so jobs add up to the CPU line.
     cpu: f32,
@@ -253,7 +253,7 @@ struct View {
     /// Stays open until you close it.
     live: bool,
     /// The job you selected with the arrow keys.
-    pick: Option<mac::Id>,
+    pick: Option<os::Id>,
 }
 
 pub fn heat(level: u64) -> &'static str {
@@ -269,7 +269,7 @@ fn draw(v: &View, frame: usize, space: (usize, usize)) -> Vec<Cells> {
     let values = if wide == 0 { GRAPH.min(columns.saturating_sub(VALUES - 3)) } else { GRAPH + wide + 3 };
     // Names give way too, when even that is not enough.
     let label = LABEL.min(values.saturating_sub(4)).max(4);
-    let now = policy::assess(v.vitals, 0, policy::PAUSE_BELOW);
+    let now = policy::assess(v.vitals, 0, os::pause_below());
     let row = |name: &str, i: Ink, graph: Cells, value: &str, j: Ink| {
         let line = Line::default().say(2, clean(name, label).trim_end(), i);
         if wide == 0 { line } else { line.at(GRAPH, graph) }.say(values, value, j)
@@ -279,8 +279,8 @@ fn draw(v: &View, frame: usize, space: (usize, usize)) -> Vec<Cells> {
 
     let over = v.cpu.round() as u32 > v.cap;
     let full = match v.vitals.free_pct {
-        f if f <= policy::PAUSE_BELOW => Hue::Red,
-        f if f < policy::PAUSE_BELOW + 10 => Hue::Amber,
+        f if f <= os::pause_below() => Hue::Red,
+        f if f < os::pause_below() + 10 => Hue::Amber,
         _ => Hue::White,
     };
     let tint = |h: Hue| if h == Hue::White { SOFT } else { ink(h, 0.9) };
@@ -430,14 +430,14 @@ fn look(gap: Duration, services: &jobs::Services) -> View {
     let find = |t: &jobs::Table| jobs::all(t, &jobs::children(t), None, true, services);
     let table = agents::processes();
     let old_agents = agents::find(&table).iter().map(|a| (a.id, a.cpu_ns)).collect();
-    let (before, ticks, cores, start) = (find(&table), mac::cpu_ticks(), mac::core_ticks(), Instant::now());
+    let (before, ticks, cores, start) = (find(&table), os::cpu_ticks(), os::core_ticks(), Instant::now());
     thread::sleep(gap);
-    let cores: Vec<u32> = cores.iter().zip(mac::core_ticks()).map(|(a, b)| mac::share(*a, b)).collect();
+    let cores: Vec<u32> = cores.iter().zip(os::core_ticks()).map(|(a, b)| os::share(*a, b)).collect();
     let table = agents::processes();
     // Other programs pause and slow things too. Only ours count as held back.
-    let ours: HashSet<mac::Id> = keeper::touched().into_iter().collect();
+    let ours: HashSet<os::Id> = keeper::touched().into_iter().collect();
     let (by_hand, resting) = (byhand::read(), crate::handover::slowed());
-    let (cpu, nanos) = (mac::cpu_percent(ticks, mac::cpu_ticks()), start.elapsed().as_nanos().max(1) as u64);
+    let (cpu, nanos) = (os::cpu_percent(ticks, os::cpu_ticks()), start.elapsed().as_nanos().max(1) as u64);
     let whole = nanos * cores.len().max(1) as u64;
     let mut found: Vec<Row> = find(&table)
         .into_iter()
@@ -481,7 +481,7 @@ fn look(gap: Duration, services: &jobs::Services) -> View {
     let (rows, count) = group(found, JOBS);
     let mut apps = agents::apps(&old_agents, &agents::find(&table), nanos);
     apps.iter_mut().for_each(|a| a.cpu = (a.cpu / cores.len().max(1) as f32).min(100.0));
-    let vitals = mac::vitals();
+    let vitals = os::vitals();
     View {
         vitals,
         cpu: cpu as f32,
@@ -505,8 +505,8 @@ pub fn can_be_live() -> bool {
 
 /// The same for scripts and menu bars.
 pub fn status_json() {
-    let v = look(Duration::from_millis(400), &mac::services());
-    let now = policy::assess(v.vitals, 0, policy::PAUSE_BELOW);
+    let v = look(Duration::from_millis(400), &os::services());
+    let now = policy::assess(v.vitals, 0, os::pause_below());
     let state = |r: &Row| match r.state {
         State::Working => "running",
         State::Slowed => "slowed",
@@ -540,7 +540,7 @@ pub fn status_json() {
 }
 
 pub fn status() {
-    let view = look(Duration::from_millis(400), &mac::services());
+    let view = look(Duration::from_millis(400), &os::services());
     let p = Paint::auto();
     let columns = if p.color { size().1 } else { WIDTH };
     draw(&view, 0, (usize::MAX, columns)).iter().for_each(|l| println!("{}", p.line(l)));
@@ -581,7 +581,11 @@ impl Keys {
         // Never wait for a key.
         (new.c_cc[libc::VMIN], new.c_cc[libc::VTIME]) = (0, 0);
         // We must put the screen back before we stop, so Ctrl-Z is a key like any other.
-        (new.c_cc[libc::VSUSP], new.c_cc[libc::VDSUSP]) = (libc::_POSIX_VDISABLE, libc::_POSIX_VDISABLE);
+        new.c_cc[libc::VSUSP] = libc::_POSIX_VDISABLE;
+        #[cfg(target_os = "macos")]
+        {
+            new.c_cc[libc::VDSUSP] = libc::_POSIX_VDISABLE;
+        }
         unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &new) };
     }
     fn restore(&self) {
@@ -633,7 +637,7 @@ fn demo(second: usize) -> View {
             name: name.into(),
             pid,
             start: pid as u64,
-            ids: vec![mac::Id { pid, start: pid as u64 }],
+            ids: vec![os::Id { pid, start: pid as u64 }],
             count: 1,
             cpu: cpu as f32,
             mem: mb << 20,
@@ -710,11 +714,11 @@ pub fn top(pretend: bool, volcano: bool) -> io::Result<()> {
             }
             thread::sleep(Duration::from_secs(1));
         }
-        let (mut services, mut at, mut gap) = (mac::services(), Instant::now(), 250);
+        let (mut services, mut at, mut gap) = (os::services(), Instant::now(), 250);
         while send.send(look(Duration::from_millis(gap), &services)).is_ok() {
             gap = 950;
             if at.elapsed() > Duration::from_secs(20) {
-                (services, at) = (mac::services(), Instant::now());
+                (services, at) = (os::services(), Instant::now());
                 lists::refresh();
             }
         }
@@ -794,7 +798,7 @@ pub fn top(pretend: bool, volcano: bool) -> io::Result<()> {
 }
 
 /// The selected job after these keys. It stays selected when rows move.
-fn choose(rows: &[Row], pick: Option<mac::Id>, keys: &[u8]) -> Option<mac::Id> {
+fn choose(rows: &[Row], pick: Option<os::Id>, keys: &[u8]) -> Option<os::Id> {
     let mut at = pick.and_then(|id| rows.iter().position(|r| r.ids.contains(&id)));
     let last = rows.len().checked_sub(1)?;
     for key in keys.windows(3).filter(|k| k[0] == 27 && b"[O".contains(&k[1])) {
@@ -854,7 +858,7 @@ mod tests {
             name: name.into(),
             pid,
             start: pid as u64,
-            ids: vec![mac::Id { pid, start: pid as u64 }],
+            ids: vec![os::Id { pid, start: pid as u64 }],
             count: 1,
             cpu: 22.0,
             mem: 1200 << 20,
@@ -896,7 +900,7 @@ mod tests {
         let text = lines.join("\n");
         let parts = [
             "aheno",
-            "the Mac is overheating",
+            "the computer is overheating",
             "91%",
             "49%",
             "hot",
@@ -976,7 +980,7 @@ mod tests {
     #[test]
     fn arrow_keys_pick_a_job_and_the_way_to_let_it_go_on_is_shown() {
         let rows = [row("a", 1, State::Working), row("b", 2, State::Held), row("c", 3, State::Working)];
-        let id = |n: i32| Some(mac::Id { pid: n, start: n as u64 });
+        let id = |n: i32| Some(os::Id { pid: n, start: n as u64 });
         assert_eq!((choose(&rows, None, b"x"), choose(&rows, None, b"\x1b[B")), (None, id(1)));
         assert_eq!((choose(&rows, id(1), b"\x1b[B\x1b[B\x1b[B"), choose(&rows, id(2), b"\x1bOA")), (id(3), id(1)));
         assert_eq!(choose(&rows, id(9), b""), None, "it has ended");
@@ -995,7 +999,7 @@ mod tests {
     fn the_demo_agrees_with_the_real_rules() {
         for s in 0..26 {
             let v = demo(s);
-            let now = policy::assess(v.vitals, 0, policy::PAUSE_BELOW);
+            let now = policy::assess(v.vitals, 0, os::pause_below());
             let held = v.rows.iter().any(|r| r.state != State::Working);
             assert!(now.health != Health::Danger || held, "second {s}");
             assert!(v.rows.first().is_none_or(|oldest| oldest.state == State::Working));

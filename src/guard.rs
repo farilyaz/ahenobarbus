@@ -7,9 +7,8 @@ use crate::{
     handover::{self, Held, Slowed, Touched},
     jobs::{self, Kids, Table, Work},
     keeper::Keeper,
-    lists,
-    mac::{self, Id},
-    mode,
+    lists, mode,
+    os::{self, Id},
     policy::{self, Action, Budget, Cause, Health, Job, Room, State},
 };
 use std::{
@@ -81,7 +80,7 @@ impl Slowed {
         let seconds = self.since.elapsed().as_secs();
         if seconds >= 60 {
             let name = self.name.split(" (pid").next().unwrap_or(&self.name);
-            say(&format!("{name} ran on the slower cores for {seconds} s"));
+            say(&format!("{name} ran on {} for {seconds} s", os::CORES));
         }
     }
 }
@@ -99,7 +98,7 @@ impl Every {
 
 /// How long ago that was, for the time a program started.
 fn age(start: u64) -> Duration {
-    Duration::from_micros(mac::now().saturating_sub(start))
+    Duration::from_micros(os::now().saturating_sub(start))
 }
 
 /// Prints an event and keeps it for `aheno log`.
@@ -114,7 +113,7 @@ pub fn log(text: &str) {
         let _ = std::fs::rename(&path, path.with_extension("old"));
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(f, "{}  {text}", mac::clock());
+        let _ = writeln!(f, "{}  {text}", os::clock());
     }
 }
 
@@ -131,7 +130,7 @@ fn slow(root: Id, name: &str, quiet: bool, table: &Table, kids: &Kids, t: &mut T
     for p in jobs::tree(root.pid, kids).iter().filter_map(|p| table.get(p)) {
         if !s.members.contains(&p.id) {
             keeper.slow(p.id)?;
-            mac::set_slow(p.id, true);
+            os::set_slow(p.id, true);
             s.members.insert(p.id);
         }
     }
@@ -139,12 +138,12 @@ fn slow(root: Id, name: &str, quiet: bool, table: &Table, kids: &Kids, t: &mut T
 }
 
 fn unslow(root: Id, s: &Slowed, keeper: &mut Keeper) -> io::Result<()> {
-    let table = mac::processes();
+    let table = os::processes();
     // Children started a moment ago inherited the slowdown, so include them.
     let now = jobs::tree(root.pid, &jobs::children(&table)).into_iter().filter_map(|p| table.get(&p)).map(|p| p.id);
     let all: HashSet<Id> = s.members.iter().copied().chain(now).collect();
     for id in all {
-        mac::set_slow(id, false);
+        os::set_slow(id, false);
         keeper.unslow(id)?;
     }
     Ok(())
@@ -154,7 +153,7 @@ fn pause(work: &Work, keeper: &mut Keeper) -> io::Result<Vec<Id>> {
     let mut done: Vec<Id> = vec![];
     // Stop the parent first, then look again for children it had just started.
     for _ in 0..5 {
-        let table = mac::processes();
+        let table = os::processes();
         if table.get(&work.id.pid).map(|p| p.id) != Some(work.id) {
             break;
         }
@@ -169,7 +168,7 @@ fn pause(work: &Work, keeper: &mut Keeper) -> io::Result<Vec<Id>> {
         }
         for id in fresh {
             keeper.hold(id)?;
-            if mac::signal(id, libc::SIGSTOP) {
+            if os::signal(id, libc::SIGSTOP) {
                 done.push(id);
             } else {
                 keeper.free(id)?;
@@ -185,7 +184,7 @@ fn resume(held: &Held, keeper: &mut Keeper) -> io::Result<()> {
 
 fn wake(members: &[Id], keeper: &mut Keeper) -> io::Result<()> {
     for id in members {
-        mac::signal(*id, libc::SIGCONT);
+        os::signal(*id, libc::SIGCONT);
     }
     members.iter().try_for_each(|id| keeper.free(*id))
 }
@@ -225,9 +224,9 @@ impl Heaters {
         if self.last.as_ref().is_some_and(|(at, ..)| at.elapsed() < tick * 5) {
             return;
         }
-        let (graphics, squeezing) = (mac::fake_graphics(), mac::fake_squeezing());
-        let now = if graphics.is_some() { HashMap::new() } else { crate::gpu::times() };
-        let squeezed = mac::squeezed();
+        let (graphics, squeezing) = (os::fake_graphics(), os::fake_squeezing());
+        let now = if graphics.is_some() { HashMap::new() } else { os::graphics() };
+        let squeezed = os::squeezed();
         if let Some((at, before, was)) = self.last.as_ref().filter(|(at, ..)| at.elapsed() < tick * 30) {
             let time = at.elapsed().as_nanos().max(1) as u64;
             let theirs = || work.iter().filter(|w| !w.local);
@@ -256,8 +255,8 @@ impl Heaters {
 /// The limit it has learned, for people.
 pub fn learned() -> String {
     match budget().limit {
-        n if n >= 100.0 => "This Mac stays cool under long loads, so it is not eased early.".into(),
-        n => format!("Long jobs may keep the fast cores {n:.0}% busy before they are eased. It learns this from your Mac."),
+        n if n >= 100.0 => "This computer stays cool under long loads, so it is not eased early.".into(),
+        n => format!("Long jobs may keep {} {n:.0}% busy before they are eased. It learns this from your computer.", os::FAST),
     }
 }
 
@@ -283,7 +282,7 @@ pub fn allowed_apps() -> Vec<String> {
 pub fn app_sizes(table: &Table) -> Vec<(String, u64)> {
     let mut sizes: HashMap<String, u64> = HashMap::new();
     for p in table.values() {
-        if let Some(app) = agents::app_name(&mac::path(p.id.pid)) {
+        if let Some(app) = agents::app_name(&os::path(p.id.pid)) {
             *sizes.entry(agents::nice_name(app).into()).or_default() += p.mem;
         }
     }
@@ -295,7 +294,7 @@ pub fn app_sizes(table: &Table) -> Vec<(String, u64)> {
 /// The app that used the most CPU since `before`.
 fn busiest_app(table: &Table, before: &HashMap<Id, u64>) -> Option<String> {
     let mut used: HashMap<&str, u64> = HashMap::new();
-    let paths: Vec<_> = table.values().map(|p| (p, mac::path(p.id.pid))).collect();
+    let paths: Vec<_> = table.values().map(|p| (p, os::path(p.id.pid))).collect();
     for (p, path) in &paths {
         if let (Some(app), Some(was)) = (agents::app_name(path), before.get(&p.id)) {
             *used.entry(app).or_default() += p.own_ns.saturating_sub(*was);
@@ -420,9 +419,8 @@ impl Warnings {
             let (since, before) = self.crisis.get_or_insert_with(|| (Instant::now(), cpu_times(table)));
             if since.elapsed() >= self.tick * CRISIS {
                 let text = match cause {
-                    Cause::Heat => {
-                        busiest_app(table, before).map(|app| format!("{app} uses the most CPU. Closing it cools your Mac down."))
-                    }
+                    Cause::Heat => busiest_app(table, before)
+                        .map(|app| format!("{app} uses the most CPU. Closing it cools your computer down.")),
                     _ => biggest_app(table)
                         .map(|(app, mem)| format!("{app} uses the most memory, {}. Closing it helps the most.", gb(mem))),
                 };
@@ -433,7 +431,7 @@ impl Warnings {
             }
         } else {
             self.crisis = None;
-            let there = now.health == Health::Danger && mac::untouched() < HERE;
+            let there = now.health == Health::Danger && os::untouched() < HERE;
             if self.overload.see(now, felt, there, since_look) {
                 let who = if busy > 1 { format!("{busy} agents are working at once. ") } else { String::new() };
                 let mut most = app_sizes(table);
@@ -442,8 +440,9 @@ impl Warnings {
                 let most = most.into_iter().filter(|(_, mem)| *mem > 512 << 20).take(2);
                 let most: Vec<_> = most.map(|(app, mem)| format!("{app} uses {}", gb(mem))).collect();
                 let most = if most.is_empty() { String::new() } else { format!("{}. ", most.join(", ")) };
-                let text = format!("{who}{most}Close what you do not need, or your Mac will keep lagging.");
-                if self.alerts.send(crate::alert::OVERLOAD, "aheno: too much is running, your Mac is getting cooked", &text) {
+                let text = format!("{who}{most}Close what you do not need, or your computer will keep lagging.");
+                if self.alerts.send(crate::alert::OVERLOAD, "aheno: too much is running, your computer is getting cooked", &text)
+                {
                     say(&format!("notified you: too much is running. {text}"));
                 }
             }
@@ -460,24 +459,24 @@ impl Warnings {
 }
 
 fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, updated: &mut bool) -> io::Result<()> {
-    mac::remember();
+    os::remember();
     let mut recent: HashMap<Id, Instant> = HashMap::new();
     let mut restored: HashMap<Id, Instant> = HashMap::new();
     let mut cpu: HashMap<Id, u64> = HashMap::new();
     let mut swap: VecDeque<(Instant, u64)> = VecDeque::new();
-    let mut ticks = mac::cpu_ticks();
+    let mut ticks = os::cpu_ticks();
     let (mut slow_ticks, mut slow_at) = (ticks, Instant::now());
-    let (mut cores, mut budget) = (mac::core_ticks(), budget());
+    let (mut cores, mut budget) = (os::core_ticks(), budget());
     let testing = std::env::var_os("AHENO_TEST_VITALS").is_some();
     let (mut sharing, mut swapping) = (policy::Sharing::default(), policy::Swapping::default());
     let (mut share, mut churn) = (None::<State>, None::<State>);
-    let mut swapped = mac::swapped();
+    let mut swapped = os::swapped();
     let (mut shared, mut evened, mut eased) = (Every::default(), Every::default(), Every::default());
     // Whether each of the last eight looks came late.
     let mut naps = 0u8;
     // CPU time that the jobs of each agent used since the last check.
     let (mut fair, mut even, mut by_agent) =
-        (Fair::new(cores.len(), mac::fast_cores()), None::<State>, HashMap::<Id, (u64, u64)>::new());
+        (Fair::new(cores.len(), os::fast_cores()), None::<State>, HashMap::<Id, (u64, u64)>::new());
     // The oldest job moves only if moving the others was not enough.
     let mut others_moved = Instant::now();
     let mut told_stuck: Option<Instant> = None;
@@ -486,6 +485,8 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
     let (mut warm_since, mut warm_mark) = (None::<Instant>, None::<(Instant, HashMap<Id, u64>)>);
     let (began, mut rested, mut held_on) = (Instant::now(), Every::default(), Every::default());
     let mut late = Duration::ZERO;
+    #[cfg(target_os = "linux")]
+    let mut slow_since: Option<u64> = None;
     let mut strict = false;
     let mut last_health = None;
     // The most memory each job has used, and what to remember it as.
@@ -497,7 +498,7 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
     let mut lagged: Vec<Instant> = vec![];
     let mut biggest_job: Option<(String, u64)> = None;
     let mut theirs: HashMap<Id, Instant> = HashMap::new();
-    let ram = mac::ram();
+    let ram = os::ram();
     let mut said: HashMap<&str, Instant> = HashMap::new();
     let mut settled_at = Instant::now();
     let mut last_look = Instant::now();
@@ -522,15 +523,15 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
     );
 
     while !STOP.load(Ordering::Relaxed) {
-        let vitals = mac::vitals();
+        let vitals = os::vitals();
         swap.push_back((Instant::now(), vitals.swap_used));
         swap.retain(|(at, _)| at.elapsed() <= tick * 10);
         let growth = vitals.swap_used.saturating_sub(swap.iter().map(|s| s.1).min().unwrap_or(0));
         if let Some(spell) = warm.see(vitals.thermal, Instant::now(), tick * 30).filter(|s| *s >= tick * 30) {
-            say(&format!("the Mac was warm for {} s, and is cool again", spell.as_secs()));
+            say(&format!("the computer was warm for {} s, and is cool again", spell.as_secs()));
         }
-        let ticks_now = mac::cpu_ticks();
-        let cpu_now = mac::cpu_percent(ticks, ticks_now);
+        let ticks_now = os::cpu_ticks();
+        let cpu_now = os::cpu_percent(ticks, ticks_now);
         ticks = ticks_now;
         if strict != mode::strict() {
             strict = !strict;
@@ -539,7 +540,7 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
         let mut now =
             if strict { policy::assess_strict(vitals, growth, cpu_now) } else { policy::assess(vitals, growth, o.pause_below) };
         if late >= STALL && !testing && (now.health, now.cause) != (Health::Danger, Cause::Memory) {
-            now = State { health: Health::Danger, cause: Cause::Memory, why: "the Mac is stalling" };
+            now = State { health: Health::Danger, cause: Cause::Memory, why: "the computer is stalling" };
         }
         // Swapping hard, though macOS says that there is memory left.
         let worse = churn.filter(|c| c.health == Health::Danger && now.health != Health::Danger);
@@ -632,17 +633,13 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
         let elapsed = last_look.elapsed().as_nanos().max(1) as u64;
         last_look = Instant::now();
         if o.only.is_none() && services_at.is_none_or(|t| t.elapsed() > tick * 30) {
-            mac::reap();
-            services = mac::services();
+            os::reap();
+            services = os::services();
             services_at = Some(Instant::now());
             lists::refresh();
             // Updated meanwhile. Undo everything and end; macOS starts the new version.
             let now = program.as_deref().and_then(version_of);
-            if started_as.is_some()
-                && now.is_some()
-                && now != started_as
-                && std::env::var_os("XPC_SERVICE_NAME").is_some_and(|n| n.to_string_lossy().starts_with(crate::login::LABEL))
-            {
+            if started_as.is_some() && now.is_some() && now != started_as && crate::login::started_us() {
                 say("updated, starting again with the new version");
                 *updated = true;
                 return Err(io::Error::other("updated"));
@@ -677,9 +674,9 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
         }
         for w in &work {
             let s = needs.entry(w.id).or_insert_with(|| {
-                let args = mac::args(w.id.pid);
+                let args = os::args(w.id.pid);
                 let name = crate::balance::heavy_words(&args);
-                (name.and_then(|n| Some((n, crate::balance::project(&args, mac::folder(w.id.pid)?)))), 0)
+                (name.and_then(|n| Some((n, crate::balance::project(&args, os::folder(w.id.pid)?)))), 0)
             });
             s.1 = s.1.max(w.mem);
         }
@@ -695,7 +692,7 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
         let behind = !strict && (share.is_some() || even.is_some() || cooling);
         // Typing that shows up seconds later is what we are here to prevent.
         // Asked only when something is held back, or has to be.
-        let here = (now.health == Health::Danger || !t.held.is_empty()) && mac::untouched() < HERE;
+        let here = (now.health == Health::Danger || !t.held.is_empty()) && os::untouched() < HERE;
         let you_wait = here && (now.health, now.cause) == (Health::Danger, Cause::Memory);
         // Closing one that is paused would not help much.
         biggest_job = work.iter().filter(|w| !t.held.contains_key(&w.id)).max_by_key(|w| w.mem).map(|w| (w.name.clone(), w.mem));
@@ -763,20 +760,20 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
                     cool: vitals.thermal < 3,
                     over: fair.over(w.owner) && !w.local,
                     light: fair.light(w.owner) && !w.local && !cooling,
-                    app: w.local && agents::app_name(&mac::path(w.id.pid)).is_some(),
+                    app: w.local && agents::app_name(&os::path(w.id.pid)).is_some(),
                     ..Job::default()
                 });
             }
         }
         if slow_at.elapsed() >= tick {
-            let total_cpu = mac::cpu_percent(slow_ticks, ticks);
+            let total_cpu = os::cpu_percent(slow_ticks, ticks);
             let since = slow_at.elapsed();
             (slow_ticks, slow_at) = (ticks, Instant::now());
             over_cap = total_cpu > o.cpu_cap;
-            let new = mac::core_ticks();
-            let fast = mac::fast_percent(&cores, &new);
+            let new = os::core_ticks();
+            let fast = os::fast_percent(&cores, &new);
             cores = new;
-            let untouched = mac::untouched();
+            let untouched = os::untouched();
             naps = naps << 1 | (late >= LATE && !testing) as u8;
             let struggling =
                 churn.is_some() || naps.count_ones() >= 2 || (now.health == Health::Danger && now.cause == Cause::Memory);
@@ -793,8 +790,8 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
             });
             let used = used.collect();
             even = fair.state(total_cpu, &used, untouched, !t.slowed.is_empty());
-            let moved = mac::swapped();
-            churn = swapping.state(mac::swap_speed(swapped, moved, since));
+            let moved = os::swapped();
+            churn = swapping.state(os::swap_speed(swapped, moved, since));
             swapped = moved;
             let held_for = heat.hold();
             heat.see(vitals.thermal);
@@ -803,7 +800,7 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
             }
             if budget.see(fast, vitals.thermal) {
                 let _ = std::fs::write(crate::home().join("budget"), format!("{}", budget.limit));
-                say(&format!("learned: long jobs may keep the fast cores {:.0}% busy on this Mac", budget.limit));
+                say(&format!("learned: long jobs may keep {} {:.0}% busy on this computer", os::FAST, budget.limit));
             }
             if warnings.alerts.cpu_over(total_cpu, o.cpu_cap) {
                 let who = busiest.map_or("No agent job stands out.".into(), |(_, name)| format!("Busiest agent job: {name}."));
@@ -826,6 +823,18 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
                 let s = t.slowed.remove(&id).expect("listed");
                 s.report();
                 unslow(id, &s, keeper)?;
+            }
+        }
+        // Some tools leave a helper behind, which would keep fewer cores for as long as it runs.
+        #[cfg(target_os = "linux")]
+        if o.enforce && !testing {
+            if slow_since.is_none() && !t.slowed.is_empty() {
+                slow_since = Some(os::now() - tick.as_micros() as u64);
+            }
+            for id in slow_since.map(|since| crate::linux::still_slow(&table, since)).unwrap_or_default() {
+                if !t.slowed.iter().any(|(root, s)| s.members.contains(&id) || *root == id) {
+                    os::set_slow(id, false);
+                }
             }
         }
         list.extend(t.held.iter().filter(|(_, h)| !h.by_hand).map(|(id, h)| Job {
@@ -922,7 +931,7 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
                     match state.cause {
                         Cause::Share => {
                             if shared.due(tick * 3600) {
-                                say(&format!("you are using the Mac, so jobs moved to the slower cores, starting with {name}"));
+                                say(&format!("you are using the computer, so jobs moved to {}, starting with {name}", os::CORES));
                             }
                         }
                         Cause::Fair => {
@@ -935,7 +944,8 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
                             if evened.due(tick * 600) {
                                 let (n, limit) = (fair.working(), fair.limit);
                                 say(&format!(
-                                    "{n} agents share the CPU, up to {limit:.0}% each, so {name} moved to the slower cores"
+                                    "{n} agents share the CPU, up to {limit:.0}% each, so {name} moved to {}",
+                                    os::CORES
                                 ));
                             }
                         }
@@ -973,7 +983,7 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
                 Action::Pause(id) => {
                     let (w, name) = label(id);
                     // Never freeze the app you are using right now.
-                    if w.local && mac::front_app() == Some(id.pid) {
+                    if w.local && os::front_app() == Some(id.pid) {
                         recent.insert(id, Instant::now());
                         list.retain(|j| j.id != id);
                         steps += 1;
@@ -1060,7 +1070,7 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
                     // Not for long after the burst.
                     return *what == Heats::Graphics && at.elapsed() < tick * 12 && now_in_turn >= early;
                 }
-                t.slowed.contains_key(id) && now_in_turn >= heat.work(*what != Heats::Cpu || !mac::has_cool_cores())
+                t.slowed.contains_key(id) && now_in_turn >= heat.work(*what != Heats::Cpu || !os::has_cool_cores())
             })
         };
         let (sleepy, awake): (Vec<_>, Vec<_>) = work.iter().partition(|w| rests(&w.id));
@@ -1074,7 +1084,7 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
                 continue;
             }
             if let Some(s) = t.slowed.get_mut(&w.id) {
-                s.why = "the Mac is warm, so it rests for a few seconds in between".into();
+                s.why = "the computer is warm, so it rests for a few seconds in between".into();
             }
             t.rests.insert(w.id, (w.name.clone(), vec![]));
             // Others see from this that it is not paused.
@@ -1084,7 +1094,7 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
             if rested.due(tick * 600) {
                 let what = match heaters.jobs.get(&w.id).map(|j| j.1) {
                     Some(Heats::Graphics) => "works on the graphics chip",
-                    Some(Heats::Memory) => "keeps macOS busy making room in memory",
+                    Some(Heats::Memory) => "keeps the system busy making room in memory",
                     _ => "uses a lot of CPU",
                 };
                 let when = if early < 1.0 { "staying cool" } else { "cooling down" };

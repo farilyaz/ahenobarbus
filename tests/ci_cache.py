@@ -13,6 +13,7 @@ class CargoCacheTest(unittest.TestCase):
         downloads = {"~/.cargo/registry", "~/.cargo/git"}
         for job, targets in (
             ("test", [downloads | {"target"}]),
+            ("linux", [downloads | {"target"}]),
             ("windows", [downloads | {"target/debug"}, {"target/release"}]),
         ):
             with self.subTest(job=job):

@@ -9,14 +9,14 @@ use std::{
 
 const START: &str = "<!-- aheno: added by `aheno setup`, removed by `aheno uninstall` -->";
 const END: &str = "<!-- /aheno -->";
-const NOTE: &str = "## Heavy commands on this Mac
+const NOTE: &str = "## Heavy commands on this computer
 
 - Before a build, a test suite or training, run `aheno check`. If it says wait, do something light and check again in a minute.
 - Start such commands with `aheno run <command>`, so heavy jobs take turns.
 - If a command prints `aheno: paused`, it is safe and continues by itself. Do not kill or restart it.";
 
 pub const AGENTS: &str = "
-  aheno helps this Mac stay responsive when many agents work at once.
+  aheno helps this computer stay responsive when many agents work at once.
 
   aheno check [--json]   ask before heavy work: go, careful or wait
                          exit code 0 to go ahead, 75 to wait. It also says what is
@@ -27,10 +27,10 @@ pub const AGENTS: &str = "
   If a command prints `aheno: paused`, it is safe and continues by itself.
   Do not kill or restart it.
 
-  You only see this Mac while you run a command. `aheno setup` turns on a guard
+  You only see this computer while you run a command. `aheno setup` turns on a guard
   that watches it all the time, and connects Claude Code, Codex and Cursor. If
-  this Mac struggles, tell the person why and offer it. When they agree, run
-  `aheno setup`: a window on this Mac asks them for one click. Do not click it for them.
+  this computer struggles, tell the person why and offer it. When they agree, run
+  `aheno setup`: a window on this computer asks them for one click. Do not click it for them.
 
 ";
 
@@ -115,9 +115,9 @@ fn ask(question: &str) -> io::Result<String> {
 
 pub fn explain(strict: bool) -> &'static str {
     if strict {
-        "Strict: heavy commands start one at a time, and only while the Mac is calm. Agent jobs stay on the\nefficient cores, and pause when CPU gets close to 90% or the Mac gets warm. Safest, and slowest."
+        "Strict: heavy commands start one at a time, and only while the computer is calm. Agent jobs stay\nslowed, and pause when CPU gets close to 90% or the computer gets warm. Safest, and slowest."
     } else {
-        "Safe: what you use goes first. When the Mac struggles while you use it, busy jobs move to the slower\ncores. Before it gets hot or full, the newest jobs give way, one by one."
+        "Safe: what you use goes first. When the computer struggles while you use it, busy jobs are\nslowed. Before it gets hot or full, the newest jobs give way, one by one."
     }
 }
 
@@ -158,7 +158,7 @@ fn asks_first(hooks: &[PathBuf]) -> bool {
     hooks.iter().any(|f| f.ends_with(".codex/hooks.json"))
 }
 
-pub const ABOUT_GUARD: &str = "aheno then works in the background. When the Mac struggles while you use it, agents' jobs make room for your apps. Before it gets too hot or full, it slows or pauses the newest heavy jobs, and lets them go on afterwards. Nothing is ever killed.";
+pub const ABOUT_GUARD: &str = "aheno then works in the background. When the computer struggles while you use it, agents' jobs make room for your apps. Before it gets too hot or full, it slows or pauses the newest heavy jobs, and lets them go on afterwards. Nothing is ever killed.";
 
 /// An agent runs setup: one window, one click, everything done.
 fn run_for_agent() -> io::Result<()> {
@@ -170,7 +170,7 @@ fn run_for_agent() -> io::Result<()> {
         format!("\n\nBuilds and tests of {who} will also wait for their turn. That adds a few lines to their settings.")
     };
     let what = format!(
-        "keep this Mac from freezing?\n\n{ABOUT_GUARD}{share}\n\nIt starts at login. Undo everything with: aheno uninstall"
+        "keep this computer from freezing?\n\n{ABOUT_GUARD}{share}\n\nIt starts at login. Undo everything with: aheno uninstall"
     );
     login::program()?;
     consent::need("setup", &what, "Turn on")?;
@@ -191,9 +191,9 @@ pub fn run() -> io::Result<()> {
     if !(io::stdin().is_terminal() && io::stdout().is_terminal()) {
         return run_for_agent();
     }
-    println!("\n  aheno keeps your Mac smooth while AI agents work.\n");
+    println!("\n  aheno keeps your computer smooth while AI agents work.\n");
     println!("  - Runs in the background, also after you close this window and after a restart");
-    println!("  - When the Mac struggles, agents' jobs make room for what you are using");
+    println!("  - When the computer struggles, agents' jobs make room for what you are using");
     println!("  - Nothing is ever killed. To undo everything: aheno uninstall\n");
     let (hooks, notes) = (connect::files(&home()), files(&home(), NOTED));
     let who = names(&hooks.iter().chain(&notes).collect::<Vec<_>>());
@@ -217,7 +217,7 @@ pub fn run() -> io::Result<()> {
     }
     connect_all(&hooks, &notes)?;
     println!("\n  It is on. You can close this window and forget about it.");
-    println!("  To see how your Mac is doing: aheno\n");
+    println!("  To see how your computer is doing: aheno\n");
     if asks_first(&hooks) {
         println!("  Codex asks you to approve this once: type /hooks in Codex.\n");
     }

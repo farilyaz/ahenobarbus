@@ -1,5 +1,5 @@
 //! `aheno log`: what the guard and the hook did, or a summary of today.
-use crate::{mac, ui};
+use crate::{os, ui};
 use serde_json::{json, Value};
 use std::fs;
 
@@ -19,6 +19,16 @@ struct Day {
     trouble: u64,
 }
 
+/// Before version 0.5 it said "the Mac".
+fn was_warm(text: &str) -> Option<&str> {
+    text.strip_prefix("the computer was warm for ").or_else(|| text.strip_prefix("the Mac was warm for "))
+}
+
+fn moved(text: &str) -> Option<(&str, &str)> {
+    let split = |where_: &str| text.rsplit_once(&format!(" ran on {where_} for "));
+    split("the slower cores").or_else(|| split("fewer cores"))
+}
+
 fn add_up<'a>(lines: impl Iterator<Item = &'a str>) -> Day {
     let mut d = Day::default();
     for text in lines.filter_map(|l| l.split_once("  ").map(|(_, text)| text)) {
@@ -26,11 +36,11 @@ fn add_up<'a>(lines: impl Iterator<Item = &'a str>) -> Day {
         let waited = text.split_once(" waited ").and_then(|(_, r)| r.split(' ').next()?.parse::<u64>().ok());
         if let Some(seconds) = waited {
             (d.waited, d.seconds) = (d.waited + 1, d.seconds.saturating_add(seconds));
-        } else if let Some(rest) = text.strip_prefix("the Mac was warm for ") {
+        } else if let Some(rest) = was_warm(text) {
             d.warm = d.warm.saturating_add(rest.split(' ').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0));
         } else if text.starts_with("slowed ") || text.starts_with("easing off ") {
             d.slowed += 1;
-        } else if text.contains(" ran on the slower cores for ") {
+        } else if moved(text).is_some() {
             d.moved += 1;
         } else if text.starts_with("paused ") {
             d.paused += 1;
@@ -62,7 +72,7 @@ fn sentences(d: &Day) -> Vec<String> {
     let mut out = vec![];
     let commands = |n: u64| format!("{n} heavy command{}", if n == 1 { "" } else { "s" });
     if d.trouble > 0 {
-        out.push(format!("Your Mac ran into trouble {}.", times(d.trouble)));
+        out.push(format!("Your computer ran into trouble {}.", times(d.trouble)));
     }
     if d.warm > 0 {
         out.push(format!("It was warm for {} in all.", long(d.warm)));
@@ -74,7 +84,7 @@ fn sentences(d: &Day) -> Vec<String> {
         out.push(format!("Jobs were slowed {}.", times(d.slowed)));
     }
     if d.moved > 0 {
-        out.push(format!("Jobs ran on the slower cores {}, for a minute or more.", times(d.moved)));
+        out.push(format!("Jobs ran on {} {}, for a minute or more.", os::CORES, times(d.moved)));
     }
     if d.paused > 0 {
         out.push(format!("Jobs were paused {}, and nothing was lost.", times(d.paused)));
@@ -99,7 +109,7 @@ fn totals(d: Day) -> Value {
 
 fn entry(line: &str) -> Option<Value> {
     let (stamp, text) = line.split_once("  ")?;
-    let time = mac::log_time(stamp)?;
+    let time = os::log_time(stamp)?;
     let mut row = json!({"time": time, "event": "other", "message": text});
     // Keep a valid timestamp and message even when a newer writer changes the wording.
     if details(text, &mut row).is_none() {
@@ -127,11 +137,11 @@ fn details(text: &str, row: &mut Value) -> Option<()> {
         row["event"] = json!("refused");
         row["job"] = json!(job);
         row["reason"] = json!(reason);
-    } else if let Some((job, duration)) = text.rsplit_once(" ran on the slower cores for ") {
+    } else if let Some((job, duration)) = moved(text) {
         row["event"] = json!("moved");
         row["job"] = json!(job);
         row["seconds"] = json!(duration.strip_suffix(" s")?.parse::<u64>().ok()?);
-    } else if let Some(duration) = text.strip_prefix("the Mac was warm for ") {
+    } else if let Some(duration) = was_warm(text) {
         row["event"] = json!("warm");
         row["seconds"] = json!(duration.split_once(" s")?.0.parse::<u64>().ok()?);
     } else if text.contains("% of memory free)") || text.contains("% memory free)") {
@@ -177,7 +187,7 @@ pub fn json(today: bool, share: bool) {
             out["days"] = json!(days_logged(lines));
             println!("{out}");
         } else {
-            let day = mac::clock().chars().take(10).collect::<String>();
+            let day = os::clock().chars().take(10).collect::<String>();
             println!("{}", totals(add_up(lines.filter(|l| l.starts_with(&day)))));
         }
     } else {
@@ -203,23 +213,22 @@ pub fn share() {
     let read = |name| fs::read_to_string(crate::home().join(name)).unwrap_or_default();
     let (old, new) = (read("history.old"), read("history.log"));
     let mac = format!(
-        "aheno {}, macOS {}, {}, {} GB of memory, protection {}",
+        "aheno {}, {}, {} GB of memory, protection {}",
         env!("CARGO_PKG_VERSION"),
-        mac::sysctl_text("kern.osproductversion"),
-        mac::sysctl_text("hw.model"),
-        mac::ram() >> 30,
+        os::about(),
+        os::ram() >> 30,
         ui::guard_mode()
     );
     println!("{}", report(&mac, old.lines().chain(new.lines())));
     if ui::can_be_live() {
-        println!("\nNothing was sent. If you like, copy this and add how your Mac feels now:\nhttps://github.com/farilyaz/ahenobarbus/issues/new?template=how-it-went.yml");
+        println!("\nNothing was sent. If you like, copy this and add how your computer feels now:\nhttps://github.com/farilyaz/ahenobarbus/issues/new?template=how-it-went.yml");
     }
 }
 
 pub fn show(today: bool) {
     let text = fs::read_to_string(crate::home().join("history.log")).unwrap_or_default();
     if today {
-        let day = mac::clock().chars().take(10).collect::<String>();
+        let day = os::clock().chars().take(10).collect::<String>();
         let old = fs::read_to_string(crate::home().join("history.old")).unwrap_or_default();
         let all = sentences(&add_up(old.lines().chain(text.lines()).filter(|l| l.starts_with(&day))));
         println!("{}", if all.is_empty() { "A quiet day so far. Nothing had to be held back.".into() } else { all.join("\n") });
@@ -264,8 +273,6 @@ mod tests {
         let text = report("aheno 1, Mac14,2", log.lines());
         assert!(text.contains("In 2 days") && text.contains("paused once") && text.contains("1 heavy command waited"), "{text}");
         assert!(!text.to_lowercase().contains("secret"), "{text}");
-        assert!(mac::sysctl_text("kern.osproductversion").contains('.') && !mac::sysctl_text("hw.model").is_empty());
-        assert_eq!(mac::sysctl_text("no.such.name"), "");
     }
     #[test]
     fn a_day_adds_up() {

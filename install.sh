@@ -4,17 +4,32 @@
 set -eu
 
 main() {
-    [ "$(uname -s)" = Darwin ] || fail "this only works on a Mac."
-    # The real chip, even in a terminal that runs through Rosetta.
-    case "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" in
-        1) chip=arm64 ;;
-        *) chip=x86_64 ;;
+    system=$(uname -s)
+    case "$system" in
+        Darwin)
+            # The real chip, even in a terminal that runs through Rosetta.
+            case "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" in
+                1) chip=arm64 ;;
+                *) chip=x86_64 ;;
+            esac
+            file="aheno-$chip.tar.xz"
+            service="$HOME/Library/LaunchAgents/io.github.farilyaz.ahenobarbus.plist" ;;
+        Linux)
+            case "$(uname -m)" in
+                x86_64 | amd64) chip=x86_64 ;;
+                aarch64 | arm64) chip=arm64 ;;
+                *) fail "there is no program for $(uname -m) yet. With Rust you can build it: cargo install aheno" ;;
+            esac
+            # Small systems can often not unpack xz.
+            file="aheno-linux-$chip.tar.gz"
+            service="$HOME/.config/systemd/user/aheno.service" ;;
+        *) fail "this works on macOS and Linux. For Windows: https://www.aheno.xyz" ;;
     esac
+    command -v curl >/dev/null || fail "this needs curl. Install it and try again."
     temp=$(mktemp -d)
     trap 'rm -rf "$temp"' EXIT
 
     echo "Downloading aheno for $chip..."
-    file="aheno-$chip.tar.xz"
     github=https://github.com/farilyaz/ahenobarbus/releases/latest/download
     # Our own site is faster. GitHub has the same files, in case the site does not answer.
     if [ -n "${AHENO_FROM:-}" ]; then
@@ -25,9 +40,9 @@ main() {
     else
         get "$github"
     fi || fail "could not download it. Nothing was installed."
-    (cd "$temp" && shasum -a 256 -c "$file.sha256" >/dev/null 2>&1) || fail "the download is damaged. Nothing was installed."
+    (cd "$temp" && sum_is_right) || fail "the download is damaged. Nothing was installed."
     tar xf "$temp/$file" -C "$temp"
-    "$temp/aheno" --version >/dev/null || fail "the program does not start on this Mac. Nothing was installed."
+    "$temp/aheno" --version >/dev/null || fail "the program does not start on this computer. Nothing was installed."
 
     folder=$(pick)
     mkdir -p "$folder"
@@ -51,7 +66,7 @@ main() {
     fi
 
     # Protection is the point, so it is on from the start. After an update, what you chose stays.
-    if [ -f "$HOME/Library/LaunchAgents/io.github.farilyaz.ahenobarbus.plist" ]; then
+    if [ -f "$service" ]; then
         # The guard notices a new version by itself, and keeps paused jobs paused meanwhile.
         # Only the oldest ones have to be started again.
         case "$before" in
@@ -64,8 +79,13 @@ main() {
     else
         # Agents install without a terminal. What runs all the time is for a person to decide.
         echo "Protection is not on yet. Run this next: $aheno setup"
-        echo "If an agent runs it, a window on this Mac asks the person for one click."
+        echo "If an agent runs it, a window asks the person for one click."
     fi
+}
+
+# Every Mac has the first one, and nearly every Linux the second.
+sum_is_right() {
+    if command -v shasum >/dev/null; then shasum -a 256 -c "$file.sha256"; else sha256sum -c "$file.sha256"; fi >/dev/null 2>&1
 }
 
 # Both files over one connection, and again if the network drops for a moment.
@@ -78,7 +98,10 @@ get() {
 # Adds one line to the file that your shell reads when a window opens.
 add_path() {
     line="export PATH=\"$folder:\$PATH\" # added by aheno"
-    case "${SHELL:-}" in
+    case "$system ${SHELL:-}" in
+        # Windows on a Mac start a login shell, and those on Linux do not.
+        Linux*/zsh) profile="${ZDOTDIR:-$HOME}/.zshrc" ;;
+        Linux*/bash) profile="$HOME/.bashrc" ;;
         */zsh) profile="${ZDOTDIR:-$HOME}/.zprofile" ;;
         */bash)
             # bash reads only the first of these that exists.

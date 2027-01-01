@@ -2,7 +2,7 @@
 //! What one agent does not use goes to the others. macOS cannot give a program a fixed
 //! percentage, so jobs of an agent far above its share move to the slower cores.
 use crate::{
-    mac::Id,
+    os::Id,
     policy::{Cause, Health, State},
 };
 use std::collections::HashMap;

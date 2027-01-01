@@ -2,7 +2,7 @@
 //! safety net covers these too, and they stay paused until the person says otherwise.
 use crate::{
     keeper,
-    mac::{self, Id},
+    os::{self, Id},
 };
 use std::{fs, io, path::PathBuf};
 
@@ -17,7 +17,7 @@ pub fn read() -> Vec<Id> {
 /// Pauses them all, or lets them all go on.
 pub fn set(ids: &[Id], pause: bool) -> io::Result<()> {
     // Whatever has ended meanwhile is forgotten.
-    let mut all: Vec<Id> = read().into_iter().filter(|i| !ids.contains(i) && mac::id_of(i.pid) == Some(*i)).collect();
+    let mut all: Vec<Id> = read().into_iter().filter(|i| !ids.contains(i) && os::id_of(i.pid) == Some(*i)).collect();
     if pause {
         all.extend(ids);
     }

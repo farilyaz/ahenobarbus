@@ -3,7 +3,7 @@
 //! lets everything go on. Whoever removes the file has it, so never both.
 use crate::{
     keeper::{self, Keeper},
-    mac::{self, Id},
+    os::{self, Id},
 };
 use serde_json::{json, Value};
 use std::{
@@ -82,7 +82,7 @@ fn read(v: &Value, t: &mut Touched) -> Option<()> {
     let since = now.checked_sub(Duration::from_secs(v["seconds"].as_u64()?)).unwrap_or(now);
     // Those that still run.
     let members = v["members"].as_array()?.iter().filter_map(|m| keeper::parse(m.as_str()?));
-    let members: Vec<Id> = members.filter(|id| mac::id_of(id.pid) == Some(*id)).collect();
+    let members: Vec<Id> = members.filter(|id| os::id_of(id.pid) == Some(*id)).collect();
     if members.is_empty() {
         return None;
     }
@@ -129,7 +129,7 @@ pub struct Now {
     pub seconds: u64,
 }
 
-const EARLY: &str = "it works on the graphics chip, so it rests for a few seconds in between before the Mac gets warm";
+const EARLY: &str = "it works on the graphics chip, so it rests for a few seconds in between before the computer gets warm";
 
 /// Writes down what is held back and why, whenever that has changed. `last` is what it was.
 pub fn publish(t: &Touched, last: &mut Vec<(Id, bool, String)>) {
@@ -148,7 +148,7 @@ pub fn publish(t: &Touched, last: &mut Vec<(Id, bool, String)>) {
     *last = new;
     let one = |(id, paused, name, why, since): &(Id, bool, &String, &String, Instant)| {
         let name = name.split(" (pid").next();
-        let since = mac::now().saturating_sub(since.elapsed().as_micros() as u64);
+        let since = os::now().saturating_sub(since.elapsed().as_micros() as u64);
         json!({ "id": text(id), "paused": paused, "name": name, "why": why, "since": since })
     };
     let _ = fs::write(list(), Value::Array(all.iter().map(one).collect()).to_string());
@@ -159,9 +159,9 @@ pub fn now() -> Vec<Now> {
     let touched = keeper::touched();
     let all: Value = serde_json::from_str(&fs::read_to_string(list()).unwrap_or_default()).unwrap_or_default();
     let one = |v: &Value| {
-        let id = keeper::parse(v["id"].as_str()?).filter(|id| touched.contains(id) && mac::id_of(id.pid) == Some(*id))?;
+        let id = keeper::parse(v["id"].as_str()?).filter(|id| touched.contains(id) && os::id_of(id.pid) == Some(*id))?;
         let word = |key: &str| v[key].as_str().unwrap_or_default().to_string();
-        let seconds = mac::now().saturating_sub(v["since"].as_u64()?) / 1_000_000;
+        let seconds = os::now().saturating_sub(v["since"].as_u64()?) / 1_000_000;
         Some(Now { id, name: word("name"), paused: v["paused"].as_bool()?, why: word("why"), seconds })
     };
     all.as_array().into_iter().flatten().filter_map(one).collect()

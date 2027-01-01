@@ -61,7 +61,8 @@ fn with(settings: Value, program: &str, cursor: bool) -> Option<Value> {
         groups.push(json!({ "command": command, "timeout": 330 }));
         return Some(settings);
     }
-    let hook = json!({ "type": "command", "command": command, "timeout": 330, "statusMessage": "Checking for room on this Mac" });
+    let hook =
+        json!({ "type": "command", "command": command, "timeout": 330, "statusMessage": "Checking for room on this computer" });
     groups.push(json!({ "matcher": "Bash|Agent|Task|spawn_agent", "hooks": [hook] }));
     Some(settings)
 }

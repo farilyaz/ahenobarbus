@@ -1,9 +1,9 @@
 //! All help texts, and what to say about a mistyped command.
 pub const HELP: &str = "
-  aheno keeps your Mac smooth while many AI agents run.
+  aheno keeps your computer smooth while many AI agents run.
 
     aheno setup        turn it on. One question, then you can forget about it
-    aheno              how your Mac is doing, live. q closes it
+    aheno              how your computer is doing, live. q closes it
     aheno log          what it did. --today sums it up
     aheno update       get the newest version. It never updates by itself
     aheno uninstall    turn it off, and undo everything
@@ -13,10 +13,10 @@ pub const HELP: &str = "
 ";
 
 pub const ALL: &str = "
-  aheno keeps your Mac responsive while many AI agents run.
+  aheno keeps your computer responsive while many AI agents run.
 
   LOOK
-    aheno                    how your Mac is doing, live. Arrow keys and p pause a job
+    aheno                    how your computer is doing, live. Arrow keys and p pause a job
     aheno status [--json]    the same, printed once
     aheno log [--today]      what it did and why, or a summary of today
     aheno log --share        how it went, to send to us. Without any names
@@ -30,7 +30,7 @@ pub const ALL: &str = "
     aheno install            only turn it on, now and after every login
     aheno update             get the newest version. It never updates by itself
     aheno uninstall          turn it off, and undo the setup
-    aheno mode [safe|strict] safe eases jobs before the Mac struggles, strict long before
+    aheno mode [safe|strict] safe eases jobs before the computer struggles, strict long before
     aheno apps [allow|forbid <name>]   which apps may be paused as a last resort
 
   FOR AGENTS AND SCRIPTS

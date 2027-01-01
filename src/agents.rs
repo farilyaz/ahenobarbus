@@ -1,7 +1,7 @@
 //! Which agents are open, in which app, and which of them are working.
 use crate::{
     jobs::{self, Table},
-    mac::{self, Id, Proc},
+    os::{self, Id, Proc},
     turns,
 };
 use std::{
@@ -39,17 +39,17 @@ const BUSY: f32 = 4.0;
 
 /// More agents than this working at once is a lot for this Mac.
 pub fn default_max() -> usize {
-    ((mac::ram() >> 30) / 2).max(3) as usize
+    ((os::ram() >> 30) / 2).max(3) as usize
 }
 
 /// Tests only look at their own pretend agents, never at yours.
 pub fn in_scope(p: &Proc) -> bool {
-    env::var("AHENO_TEST_AGENTS").map_or(true, |dir| mac::path(p.id.pid).starts_with(&dir))
+    env::var("AHENO_TEST_AGENTS").map_or(true, |dir| os::path(p.id.pid).starts_with(&dir))
 }
 
 /// Everything, or in tests only what belongs to them.
 pub fn processes() -> Table {
-    let all = mac::processes();
+    let all = os::processes();
     if env::var_os("AHENO_TEST_AGENTS").is_none() {
         return all;
     }
@@ -61,9 +61,13 @@ pub fn processes() -> Table {
 
 /// `/Applications/Claude.app/Contents/…` is "Claude". The Python language ships as
 /// an app too, but nobody would look for it there.
+#[cfg(target_os = "macos")]
 pub fn app_name(path: &str) -> Option<&str> {
     path.split('/').find_map(|part| part.strip_suffix(".app")).filter(|a| *a != "Python")
 }
+
+#[cfg(target_os = "linux")]
+pub use crate::linux::app_name;
 
 pub fn nice_name(agent: &str) -> &str {
     match agent {
@@ -97,7 +101,7 @@ fn host(p: &Proc, t: &Table) -> Option<String> {
     // The outermost app wins: helpers are often small apps of their own.
     for _ in 0..64 {
         let Some(q) = at.filter(|q| q.id.pid > 1) else { break };
-        found = app_name(&mac::path(q.id.pid)).map(String::from).or(found);
+        found = app_name(&os::path(q.id.pid)).map(String::from).or(found);
         at = t.get(&q.ppid);
     }
     found
@@ -107,7 +111,7 @@ fn host(p: &Proc, t: &Table) -> Option<String> {
 /// them are at work.
 fn conversations(id: Id) -> (usize, usize) {
     let files: Vec<String> =
-        mac::open_files(id.pid).into_iter().filter(|f| f.contains("/sessions/") && f.contains("rollout-")).collect();
+        os::open_files(id.pid).into_iter().filter(|f| f.contains("/sessions/") && f.contains("rollout-")).collect();
     // One that does not say: did it change lately?
     let fresh = |f: &String| {
         let changed = std::fs::metadata(f).and_then(|m| m.modified()).ok();

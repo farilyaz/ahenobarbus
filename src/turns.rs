@@ -2,7 +2,7 @@
 //! so CPU use alone would make it look idle again and again. Codex and Claude Code write down
 //! when they start and when they are done, on this Mac. We look for those marks only, and
 //! never keep or show anything else from these files.
-use crate::mac::{self, Id};
+use crate::os::{self, Id};
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -81,7 +81,7 @@ pub fn codex(path: &str, since: u64) -> Option<bool> {
         seen.insert(path.into(), (size, mark.clone()));
         mark
     });
-    mark.map(|(started, time)| started && time >= mac::utc(since))
+    mark.map(|(started, time)| started && time >= os::utc(since))
 }
 
 /// Is this Claude Code at work? None if it does not say.
