@@ -18,7 +18,7 @@ fail() {
 until_ok() { # what, command
     what=$1 n=0; shift
     until "$@" >/dev/null 2>&1; do
-        n=$((n + 1)); [ $n -lt 300 ] || fail "$what"
+        n=$((n + 1)); [ $n -lt "${tries:-300}" ] || fail "$what"
         sleep 0.2
     done
     echo "ok: $what"
@@ -75,10 +75,14 @@ runs() { ! is "$1" T; }
 sleep 3
 both_fast || fail "with nothing wrong, every job has all cores"
 echo "1 80 0 2 20 99999 10 0 999" >"$temp/vitals"
-until_ok "heat slows both jobs to cores $(cores "$one")" both_slowed
+until_ok "heat slows both jobs" both_slowed
+echo "of cores $all they use $(cores "$one")"
 aheno check || true
 echo "1 80 0 0 20 99999 10 0 999" >"$temp/vitals"
+# It waits for a minute after heat, and for half of one between two jobs.
+tries=900
 until_ok "both get all cores back" both_fast
+tries=300
 echo "4 5 0 0 20 99999 10 0 999" >"$temp/vitals"
 until_ok "short memory pauses the newest job" is "$two" T
 runs "$one" || fail "the oldest job must go on"

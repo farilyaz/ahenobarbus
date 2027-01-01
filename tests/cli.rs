@@ -681,7 +681,7 @@ fn only_a_person_can_turn_protection_on() {
 /// is replaced by a script that only takes notes, as nothing here may turn on a real guard.
 fn in_terminal(dir: &std::path::Path, bin: &std::path::Path, command: &str, keys: &str) -> (Option<i32>, String) {
     use std::io::{Read, Write};
-    use std::os::fd::FromRawFd;
+    use std::os::fd::{AsRawFd, FromRawFd};
     let (mut ours, mut theirs) = (0, 0);
     let null = std::ptr::null_mut();
     assert_eq!(unsafe { libc::openpty(&mut ours, &mut theirs, null, null.cast(), null.cast()) }, 0);
@@ -692,9 +692,14 @@ fn in_terminal(dir: &std::path::Path, bin: &std::path::Path, command: &str, keys
     let end = || Stdio::from(theirs.try_clone().unwrap());
     let mut child = c.stdin(end()).stdout(end()).stderr(end()).spawn().unwrap();
     let code = child.wait().unwrap().code();
-    let mut text = vec![0; 9999];
-    let n = ours.read(&mut text).unwrap();
-    (code, String::from_utf8_lossy(&text[..n]).into())
+    // It can come in several parts.
+    let (mut text, mut part) = (vec![], [0; 9999]);
+    let mut more = libc::pollfd { fd: ours.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    while unsafe { libc::poll(&mut more, 1, 200) } == 1 {
+        let n = ours.read(&mut part).unwrap();
+        text.extend(&part[..n]);
+    }
+    (code, String::from_utf8_lossy(&text).into())
 }
 
 #[test]
