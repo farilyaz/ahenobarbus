@@ -100,7 +100,7 @@ pub fn systemctl(args: &[&str]) -> io::Result<std::process::Output> {
 
 /// Where we are installed. A copy in a build folder may disappear at any time.
 pub fn program() -> io::Result<PathBuf> {
-    let program = env::current_exe()?;
+    let program = crate::os::program()?;
     if program.components().any(|c| c.as_os_str() == "target") {
         return Err(io::Error::other("install the program first: cargo install --path ."));
     }

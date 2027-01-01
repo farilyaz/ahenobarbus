@@ -18,6 +18,12 @@ pub use system::{
     processes, ram, services, set_slow, squeezed, swapped, wall, CORES, FAST,
 };
 
+/// Where this program is. After an update Linux says that the old file is gone, but we want the new one.
+pub fn program() -> std::io::Result<std::path::PathBuf> {
+    let path = std::env::current_exe()?;
+    Ok(path.to_str().and_then(|p| p.strip_suffix(" (deleted)")).map(Into::into).unwrap_or(path))
+}
+
 /// Identifies a process safely. Systems reuse pids, so a pid alone is not enough
 /// to be sure we signal the process we meant.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -311,7 +317,7 @@ mod tests {
         let me = std::process::id() as i32;
         let mut all = processes();
         let p = all.get_mut(&me).unwrap();
-        p.id.start -= 60_000_000; // It has run for a while.
+        p.id.start = p.id.start.saturating_sub(60_000_000); // It has run for a while.
         refresh(&all);
         assert_eq!(known(me, |k| &mut k.path, |_| "first".into()), "first");
         refresh(&all);

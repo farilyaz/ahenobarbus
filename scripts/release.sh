@@ -13,11 +13,15 @@ git fetch -q origin main
 grep -q "\"version\": \"$version\"" .claude-plugin/marketplace.json || stop ".claude-plugin/marketplace.json has another version"
 cargo test --locked
 scripts/package.sh
-# GitHub builds the program for Windows, once all of its tests pass for exactly this version.
+# GitHub builds the programs for Linux and Windows, once all of its tests pass for exactly this version.
 run=$(gh run list --repo farilyaz/ahenobarbus --workflow ci.yml --commit "$(git rev-parse HEAD)" --limit 1 --json databaseId --jq '.[0].databaseId')
 [ -n "$run" ] || stop "GitHub has not tested this version"
 gh run watch "$run" --repo farilyaz/ahenobarbus --exit-status --interval 15 >/dev/null || stop "GitHub's tests failed"
 gh run download "$run" --repo farilyaz/ahenobarbus --name windows --dir dist
+for chip in x86_64 arm64; do
+    gh run download "$run" --repo farilyaz/ahenobarbus --name "linux-$chip" --dir dist
+    (cd dist && shasum -a 256 -c "aheno-linux-$chip.tar.gz.sha256") || stop "the program for Linux is damaged"
+done
 (cd dist && tr -d '\r' <aheno-windows-x86_64.exe.sha256 | shasum -a 256 -c -) || stop "the program for Windows is damaged"
 
 temp=$(mktemp -d)
@@ -29,13 +33,13 @@ AHENO_FROM="file://$temp" AHENO_DIR="$temp/bin" sh install.sh </dev/null | cat
 awk '/^## /{n++} n==1 && !/^## /' CHANGELOG.md >"$temp/notes.md"
 # The installers fetch this one after a download from the website, so that GitHub counts those too.
 echo "Fetched once per install from aheno.xyz, so the number of downloads includes those." >"$temp/from-aheno.xyz.txt"
-gh release create "v$version" "$temp/from-aheno.xyz.txt" dist/*.tar.xz dist/*.exe dist/*.sha256 install.sh install.ps1 \
+gh release create "v$version" "$temp/from-aheno.xyz.txt" dist/*.tar.xz dist/*.tar.gz dist/*.exe dist/*.sha256 install.sh install.ps1 \
     --repo farilyaz/ahenobarbus --target "$(git rev-parse HEAD)" --title "aheno $version" --notes-file "$temp/notes.md"
 # The website hands out the same files, which is faster. Its repository is next to this one.
 site=${AHENO_SITE:-../site}
 if [ -d "$site/dl" ]; then
     git -C "$site" pull -q --ff-only
-    cp dist/*.tar.xz dist/*.exe dist/*.sha256 "$site/dl/"
+    cp dist/*.tar.xz dist/*.tar.gz dist/*.exe dist/*.sha256 "$site/dl/"
     cp install.sh install.ps1 "$site/"
     git -C "$site" add dl install.sh install.ps1
     git -C "$site" commit -qm "aheno $version" -- dl install.sh install.ps1

@@ -59,6 +59,7 @@ const SHOP: &str = if cfg!(target_os = "linux") {
 } else {
     "for c in arm64 x86_64; do f=aheno-$c.tar.xz; tar cJf $f aheno; shasum -a 256 $f > $f.sha256; done"
 };
+const RAM: &str = if LINUX { "echo $(($(awk '/^MemTotal/ { print $2 }' /proc/meminfo) * 1024))" } else { "sysctl -n hw.memsize" };
 const LINUX: bool = cfg!(target_os = "linux");
 const SERVICE: &str =
     if LINUX { ".config/systemd/user/aheno.service" } else { "Library/LaunchAgents/io.github.farilyaz.ahenobarbus.plist" };
@@ -1019,7 +1020,7 @@ fn a_command_waits_for_the_memory_it_usually_needs() {
     assert!(t.elapsed() > Duration::from_secs(2) && t.elapsed() < Duration::from_secs(15), "{:?}", t.elapsed());
 
     // Enough is free for one, but the first one has not taken its part yet.
-    let ram: u64 = sh("sysctl -n hw.memsize").trim().parse().unwrap();
+    let ram: u64 = sh(RAM).trim().parse().unwrap();
     fs::write(dir.join("sizes"), format!("{}{what}\n", (ram >> 20) * 45 / 100)).unwrap();
     fs::remove_file(dir.join("said")).unwrap();
     let alone = |name: &str| {
@@ -1193,7 +1194,12 @@ fn an_update_keeps_slowed_jobs_slowed() {
     c.args(["guard", "--enforce", "--min-mb", "0", "--min-cpu", "0", "--agents-only"]);
     c.env("AHENO_HOME", &dir).env("AHENO_TEST_AGENTS", &dir).env("AHENO_TEST_VITALS", dir.join("vitals"));
     c.env("AHENO_TICK_MS", "100").env("AHENO_TEST_NOTIFY", dir.join("notes")).env("AHENO_TEST_CPU", "50");
-    let _guard = Kid(c.env("XPC_SERVICE_NAME", "io.github.farilyaz.ahenobarbus").stdout(Stdio::null()).spawn().unwrap());
+    let _guard = Kid(c
+        .env("XPC_SERVICE_NAME", "io.github.farilyaz.ahenobarbus")
+        .env("AHENO_SERVICE", "1")
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap());
     let log = || fs::read_to_string(dir.join("history.log")).unwrap_or_default();
     wait_for("a slowed job", || log().contains("slowed sleep"));
     fs::copy(BIN, dir.join("newer")).unwrap();
@@ -1226,7 +1232,12 @@ fn an_update_keeps_paused_jobs_paused() {
     c.args(["guard", "--enforce", "--min-mb", "0", "--min-cpu", "0", "--agents-only"]);
     c.env("AHENO_HOME", &dir).env("AHENO_TEST_AGENTS", &dir).env("AHENO_TEST_VITALS", dir.join("vitals"));
     c.env("AHENO_TICK_MS", "100").env("AHENO_TEST_NOTIFY", dir.join("notes")).env("AHENO_TEST_CPU", "50");
-    let mut guard = Kid(c.env("XPC_SERVICE_NAME", "io.github.farilyaz.ahenobarbus").stdout(Stdio::null()).spawn().unwrap());
+    let mut guard = Kid(c
+        .env("XPC_SERVICE_NAME", "io.github.farilyaz.ahenobarbus")
+        .env("AHENO_SERVICE", "1")
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap());
     let log = || fs::read_to_string(dir.join("history.log")).unwrap_or_default();
     wait_for("a pause", paused);
     fs::copy(BIN, dir.join("newer")).unwrap();
@@ -1337,7 +1348,7 @@ fn a_command_that_needs_much_memory_lets_small_ones_pass() {
     let dir = fs::canonicalize(temp("pass")).unwrap();
     fs::write(dir.join("vitals"), "1 60 0 0 20").unwrap();
     fs::copy(BIN, dir.join("make")).unwrap();
-    let ram: u64 = sh("sysctl -n hw.memsize").trim().parse().unwrap();
+    let ram: u64 = sh(RAM).trim().parse().unwrap();
     fs::create_dir(dir.join("huge")).unwrap();
     fs::write(dir.join("sizes"), format!("{}\t{}/huge\tmake\n", ram >> 20, dir.display())).unwrap();
     let _busy = agent(&dir, "busy", &format!("AHENO_JOB=1 '{}/make' run perl -e 'alarm 14; 1 while 1'", dir.display()));

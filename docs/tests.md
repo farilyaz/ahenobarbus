@@ -84,6 +84,12 @@ Six pretend agents with jobs that keep growing, on the same Mac, with real memor
 
 Real Claude Code sessions, and real Codex programs, that ran `make` together took turns without overlapping. With five busy agents and memory getting tight, the alert came first, then the newest agent job was paused, then a local build, then an allowed app. All of them finished. You trade speed for a Mac that keeps room to breathe. Measure yours with `scripts/swarm.py` and `scripts/compare.py`.
 
+## Linux
+
+Every change runs on two computers of GitHub, x86_64 and ARM, with Ubuntu 24.04: all automatic tests, and then the packed program with its real systemd service and real jobs. It has to slow both jobs on heat and give all cores back, pause the newest when memory is short, and after `kill -9` of the guard nothing may stay slowed or paused. The program also has to start on Alpine, Debian, Fedora and Arch. `tests/linux.sh` does this.
+
+Nobody has measured on a real Linux laptop or desktop yet how smooth it stays or how hot it gets.
+
 ## Not proven
 
 - We never crashed a Mac without protection to compare, so we cannot say that it prevents every crash.

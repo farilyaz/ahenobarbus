@@ -27,7 +27,7 @@ pub struct Keeper {
 
 impl Keeper {
     pub fn start() -> io::Result<Self> {
-        let mut child = Command::new(std::env::current_exe()?)
+        let mut child = Command::new(os::program()?)
             .arg("__keeper")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())

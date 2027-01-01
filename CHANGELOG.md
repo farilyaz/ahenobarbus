@@ -2,7 +2,8 @@
 
 ## Not released yet
 
-- `aheno volcano` shows your agents as a volcano in the terminal. Each one that works is a stream of lava, and a hot Mac erupts. On a light background it becomes a print with a red sun. `aheno volcano demo` shows it with made-up data. Only on Mac for now
+- Linux works, and not as a smaller version: the guard, the dashboard, the hooks, `aheno check` and the log are all there, for x86_64 and ARM. The same line installs it: `curl -fsSL https://aheno.xyz/install.sh | sh`. Slowed jobs use only part of the cores and get all of them back, and nothing needs root. It is new and so far only tested on computers of GitHub. [What differs and what is missing](docs/details.md#linux)
+- `aheno volcano` shows your agents as a volcano in the terminal. Each one that works is a stream of lava, and a hot Mac erupts. On a light background it becomes a print with a red sun. `aheno volcano demo` shows it with made-up data. On Mac and Linux
 - One name everywhere: aheno. It is short for Ahenobarbus, its first name
 
 ## 0.4.6

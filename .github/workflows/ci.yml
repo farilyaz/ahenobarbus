@@ -64,12 +64,15 @@ jobs:
       - run: cargo test --locked --no-fail-fast -- --test-threads 2
       # What people download. It needs no library of the system, so it runs on every Linux.
       - name: Pack it
+        if: ${{ !cancelled() }}
         run: |
           rustup target add ${{ matrix.target }}
           sh scripts/package-linux.sh ${{ matrix.chip }}
       - name: Install it and let the real service work
+        if: ${{ !cancelled() }}
         run: sh tests/linux.sh dist ${{ github.event_name == 'workflow_dispatch' && 'memory' || '' }}
       - name: Try it on other systems
+        if: ${{ !cancelled() }}
         run: |
           for image in alpine:3 debian:stable-slim fedora:latest archlinux:latest; do
             [ "$image ${{ matrix.chip }}" != "archlinux:latest arm64" ] || continue

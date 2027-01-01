@@ -69,8 +69,8 @@ main() {
     if [ -f "$service" ]; then
         # The guard notices a new version by itself, and keeps paused jobs paused meanwhile.
         # Only the oldest ones have to be started again.
-        case "$before" in
-            "aheno 0.1."* | "aheno 0.2."*)
+        case "$system $before" in
+            "Darwin aheno 0.1."* | "Darwin aheno 0.2."*)
                 launchctl kickstart -k "gui/$(id -u)/io.github.farilyaz.ahenobarbus" >/dev/null 2>&1 || true ;;
         esac
         echo "What you had turned on stays on, and uses this version within a minute."

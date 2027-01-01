@@ -15,6 +15,6 @@ body:
   - type: input
     attributes:
       label: Your computer, its system and `aheno --version`
-      placeholder: MacBook Air M2, 8 GB, macOS 26.1, aheno 0.4.4, or a Windows 11 laptop, 16 GB
+      placeholder: MacBook Air M2, 8 GB, macOS 26.1, aheno 0.4.4, or a ThinkPad, 16 GB, Ubuntu 24.04, or a Windows 11 laptop, 16 GB
     validations:
       required: true

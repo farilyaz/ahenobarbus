@@ -2,7 +2,7 @@
 
 The short version is in the [README](../README.md). Every setting is in `aheno help options`.
 
-This page describes the Mac version, which does all of it. On Windows, commands can [take turns and wait for memory](#windows-experimental) so far, and nothing is slowed or paused.
+This page describes the Mac version, which does all of it. Linux does the same, apart from [these differences](#linux). On Windows, commands can [take turns and wait for memory](#windows-experimental) so far, and nothing is slowed or paused.
 
 ## When it steps in
 
@@ -167,7 +167,7 @@ The hook returns `{"permission":"allow"}` immediately for light commands or afte
 
 The hook can wait for jobs aheno already tracks. The process tracker recognizes `cursor-agent`, so commands launched directly by the editor without that ancestor may go uncounted once running. Cloud agents do not read this local file.
 
-## Log JSON on macOS
+## Log JSON
 
 `aheno log --json` prints one array, newest first in log order. It reads up to 30
 timestamped entries from the current log. An empty log gives `[]`. This is local
@@ -193,6 +193,22 @@ including lines from the previous log file. `waited`, `slowed`, `moved`, `paused
 `aheno log --share --json` covers both files and adds `days`, the number of distinct
 dates logged. It takes precedence over `--today`. This mode prints only those numeric
 totals, even when a log message contains private text. Nothing is sent.
+
+## Linux
+
+The guard, the dashboard, the hooks, `aheno check`, `aheno run` and the log are the same program as on a Mac. It is one file that needs no library of the system, for x86_64 and ARM. `aheno setup` starts it as a systemd service of your user, `~/.config/systemd/user/aheno.service`, and nothing needs root. What differs:
+
+| | On Linux |
+| --- | --- |
+| Slowing a job | It may use only part of the cores: the small ones if your processor has them, otherwise half. Lowering its priority would be simpler, but without root nobody can raise it again, and a job must always get its full speed back. Programs that chose their cores themselves are left alone |
+| Short of memory | 15% free as on a Mac, or 3 GB on a bigger computer. Also when programs stood still for a fifth of the last ten seconds because of memory, which Linux calls pressure stall information. In a container its own limit counts |
+| Heat | The sensor of the processor: 8 degrees below its limit is warm, and 2 degrees below is hot. AMD processors work at 95 degrees on purpose, so there it starts at 96. Many virtual machines have no sensor, and then heat is never a reason |
+| Are you there? | It knows when you last typed in a terminal, but not what you do in other windows. So it can take longer to notice that you are back |
+| The graphics chip | Not seen yet |
+| Notifications | With `notify-send`, if that is installed |
+| An agent asks to turn it on | A window asks you, if `zenity` is installed. Otherwise the agent asks you to run `aheno setup` yourself |
+
+Without systemd, for example in a container, `aheno guard --enforce` does the same for as long as it runs. On a server the service ends when you log out, unless you run `loginctl enable-linger` once.
 
 ## Windows (experimental)
 
@@ -264,7 +280,7 @@ aheno install --no-notify     # stay silent
 - An agent may give up on a command that is held back past the agent's own time limit.
 - It cannot help when apps outside its reach, such as a browser, use all the memory.
 - It recognizes Claude Code, Codex, Cursor's CLI, Gemini CLI, OpenCode, Aider, Goose and Amp by process name. An agent that runs under another name is missed.
-- On Windows only [part of this](#windows-experimental) works so far, and nothing runs in the background. There is no Linux version.
+- On Windows only [part of this](#windows-experimental) works so far, and nothing runs in the background. On Linux there are [these limits](#linux).
 
 ## Develop
 
@@ -290,8 +306,8 @@ To watch the real guard hold back three small real jobs, and nothing else, for a
 cargo build --release && scripts/live.py
 ```
 
-`src/policy.rs` holds the decisions, `src/jobs.rs` finds the work, `src/guard.rs` acts on them, `src/fair.rs` gives every agent its share, `src/handover.rs` keeps jobs paused during an update, `src/agents.rs` counts agents per app, `src/login.rs` starts it at login, `src/alert.rs` notifies, `src/ui.rs` and `src/bars.rs` draw the dashboard, `src/volcano.rs` draws `aheno volcano`, `src/keeper.rs` is the safety net, `src/balance.rs` makes agents' heavy commands wait for room, `src/sizes.rs` remembers how much memory and time they need, `src/connect.rs` connects it to agents, `src/queue.rs` handles `aheno run`, `src/check.rs` answers agents, `src/setup.rs` asks you what to turn on, and `src/mac.rs` talks to macOS.
+`src/policy.rs` holds the decisions, `src/jobs.rs` finds the work, `src/guard.rs` acts on them, `src/fair.rs` gives every agent its share, `src/handover.rs` keeps jobs paused during an update, `src/agents.rs` counts agents per app, `src/login.rs` starts it at login, `src/alert.rs` notifies, `src/ui.rs` and `src/bars.rs` draw the dashboard, `src/volcano.rs` draws `aheno volcano`, `src/keeper.rs` is the safety net, `src/balance.rs` makes agents' heavy commands wait for room, `src/sizes.rs` remembers how much memory and time they need, `src/connect.rs` connects it to agents, `src/queue.rs` handles `aheno run`, `src/check.rs` answers agents, `src/setup.rs` asks you what to turn on, and `src/os.rs` asks the system, which `src/mac.rs` and `src/linux.rs` answer.
 
 ## Removing it
 
-`aheno uninstall` turns everything off and disconnects your agents. Then delete the program, which `which aheno` finds, and the folder `~/.aheno`. If the installer added its folder to your PATH, that is one line in `~/.zprofile` that ends with `# added by aheno`. Keep that line if other programs live in the same folder. With Homebrew, run `brew uninstall aheno` instead of deleting the program.
+`aheno uninstall` turns everything off and disconnects your agents. Then delete the program, which `which aheno` finds, and the folder `~/.aheno`. If the installer added its folder to your PATH, that is one line in `~/.zprofile`, or on Linux in `~/.bashrc` or `~/.zshrc`, that ends with `# added by aheno`. Keep that line if other programs live in the same folder. With Homebrew, run `brew uninstall aheno` instead of deleting the program.

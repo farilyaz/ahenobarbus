@@ -3,12 +3,12 @@ name = "aheno"
 version = "0.4.6"
 edition = "2021"
 rust-version = "1.82"
-description = "Load balancer for AI agents on Mac and Windows: Claude Code, Codex and other agents take turns with heavy builds and tests"
+description = "Load balancer for AI agents: Claude Code, Codex and other agents take turns with heavy builds and tests"
 license = "MIT"
 repository = "https://github.com/farilyaz/ahenobarbus"
 homepage = "https://www.aheno.xyz"
 readme = "README.md"
-keywords = ["macos", "windows", "agents", "memory", "cli"]
+keywords = ["macos", "linux", "agents", "memory", "cli"]
 categories = ["command-line-utilities"]
 exclude = ["assets", ".github"]
 
@@ -32,6 +32,22 @@ pkg-url = "{ repo }/releases/download/v{ version }/{ name }-arm64.tar.xz"
 
 [package.metadata.binstall.overrides.x86_64-apple-darwin]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-x86_64.tar.xz"
+
+[package.metadata.binstall.overrides.x86_64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-linux-x86_64.tar.gz"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-unknown-linux-musl]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-linux-x86_64.tar.gz"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.aarch64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-linux-arm64.tar.gz"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.aarch64-unknown-linux-musl]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-linux-arm64.tar.gz"
+pkg-fmt = "tgz"
 
 [package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-windows-x86_64.exe"

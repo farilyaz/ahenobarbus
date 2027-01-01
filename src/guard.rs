@@ -374,7 +374,7 @@ pub fn run(o: Options) -> io::Result<()> {
 /// Turns into the new version, with the same process id. macOS does not notice.
 fn start_again(t: &Touched, keeper: &mut Keeper) -> io::Error {
     use std::os::unix::process::CommandExt;
-    match std::env::current_exe().and_then(|me| handover::give(t).and_then(|()| keeper.hand_over()).map(|()| me)) {
+    match os::program().and_then(|me| handover::give(t).and_then(|()| keeper.hand_over()).map(|()| me)) {
         Ok(me) => std::process::Command::new(me).args(std::env::args_os().skip(1)).exec(),
         Err(e) => e,
     }
@@ -515,7 +515,7 @@ fn watch(o: &Options, tick: Duration, keeper: &mut Keeper, t: &mut Touched, upda
     // Since when nothing helps, and how much CPU everything had used by then.
     let mut stuck: Option<(Instant, HashMap<Id, u64>)> = None;
     let mut asked_help = false;
-    let program = std::env::current_exe().ok();
+    let program = os::program().ok();
     let started_as = program.as_deref().and_then(version_of);
     println!(
         "watching{}",
