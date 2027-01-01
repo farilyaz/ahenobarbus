@@ -88,7 +88,7 @@ impl Alerts {
             "Only {:.1} GB of storage is left. Your agents can use that up soon, and then your Mac may hang. Empty the Trash, or delete old builds and downloads.",
             free_mb as f64 / 1000.0
         );
-        show("ahenobarbus: your storage is almost full", &text);
+        show("aheno: your storage is almost full", &text);
         Some(text)
     }
 }
@@ -116,7 +116,7 @@ fn show(title: &str, text: &str) {
 
 pub fn test() {
     show(
-        "ahenobarbus",
+        "aheno",
         "Notifications work. You only hear from me when your Mac is overloaded, about to crash, or almost out of storage.",
     );
     thread::sleep(Duration::from_secs(1));

@@ -272,7 +272,7 @@ fn draw(v: &View, frame: usize, space: (usize, usize)) -> Vec<Cells> {
         if wide == 0 { line } else { line.at(GRAPH, graph) }.say(values, value, j)
     };
     let mut parts: Vec<Vec<Line>> = vec![];
-    parts.push(vec![Line::default().say(2, "ahenobarbus", BRIGHT).say(GRAPH, now.why, ink(hue(now.health), 0.85))]);
+    parts.push(vec![Line::default().say(2, "aheno", BRIGHT).say(GRAPH, now.why, ink(hue(now.health), 0.85))]);
 
     let over = v.cpu.round() as u32 > v.cap;
     let full = match v.vitals.free_pct {
@@ -860,7 +860,7 @@ mod tests {
         assert!(lines.iter().all(|l| l.chars().count() <= WIDTH && !l.contains('\x1b')));
         let text = lines.join("\n");
         let parts = [
-            "ahenobarbus",
+            "aheno",
             "the Mac is overheating",
             "91%",
             "49%",
@@ -916,7 +916,7 @@ mod tests {
         let v = view();
         let lines = plain(&v, 11);
         assert!(lines.len() <= 11 && lines.iter().any(|l| l.contains("waiting")), "{}", lines.join("\n"));
-        assert!(lines[0].contains("ahenobarbus") && lines[0].contains("overheating"));
+        assert!(lines[0].contains("aheno") && lines[0].contains("overheating"));
     }
     #[test]
     fn names_graphs_and_values_line_up() {

@@ -16,13 +16,14 @@ fn parse(version: &str) -> Option<Vec<u32>> {
     parts.filter(|p| p.len() == 3)
 }
 
-/// GitHub answers with the address of the newest release, which ends in its version.
+/// GitHub sends us on to the newest release, whose address ends in its version. We follow
+/// every step, because a renamed project has one more of them.
 fn latest() -> io::Result<String> {
     if let Some(v) = env::var("AHENO_TEST_LATEST").ok().filter(|_| cfg!(debug_assertions)) {
         return Ok(v);
     }
     let out = Command::new("/usr/bin/curl")
-        .args(["-fsSI", "--max-time", "20", "-o", "/dev/null", "-w", "%{redirect_url}", LATEST])
+        .args(["-fsSIL", "--proto", "=https", "--max-time", "20", "-o", "/dev/null", "-w", "%{url_effective}", LATEST])
         .stderr(Stdio::null())
         .output()?;
     let address = String::from_utf8_lossy(&out.stdout).into_owned();

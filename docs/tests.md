@@ -1,4 +1,4 @@
-# How ahenobarbus was tested
+# How aheno was tested
 
 Every number here comes from one 8 GB MacBook Air (M2, no fan). Most are single runs, some with pretend agents, and each part says so. The scripts are in this repository, so you can measure your own Mac. The [README](../README.md) has the short version.
 
@@ -43,7 +43,7 @@ A few minutes later, with less swapping, 32 windows:
 | 1 | 0.7% | 52% |
 | 0 | 0.1% | 33% |
 
-With ten jobs on a Mac that was not swapping, 0.1% of the frames were late without any help. That is why ahenobarbus steps in only when a full Mac also struggles. We have not yet measured the finished rule through a long, bad day, and only on this one Mac.
+With ten jobs on a Mac that was not swapping, 0.1% of the frames were late without any help. That is why aheno steps in only when a full Mac also struggles. We have not yet measured the finished rule through a long, bad day, and only on this one Mac.
 
 ## CPU in strict mode
 

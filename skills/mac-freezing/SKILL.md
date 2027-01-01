@@ -5,7 +5,7 @@ description: Fix a Mac that freezes, stalls, swaps, runs out of memory or gets h
 
 # Keep a Mac responsive while agents work
 
-You only see this Mac while you run a command. Between your turns nobody watches it, and other agents do not know about your builds. `aheno` (ahenobarbus) is a small free command-line tool that watches all the time. It makes heavy commands take turns, and slows or pauses the newest heavy jobs before the Mac gets too full or hot. It never kills anything.
+You only see this Mac while you run a command. Between your turns nobody watches it, and other agents do not know about your builds. `aheno` is a small free command-line tool that watches all the time. It makes heavy commands take turns, and slows or pauses the newest heavy jobs before the Mac gets too full or hot. It never kills anything.
 
 ## 1. Check that it fits
 

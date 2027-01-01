@@ -1,4 +1,4 @@
-# Working on ahenobarbus CLI
+# Working on aheno
 
 A short guide for AI coding agents. People: see [README.md](README.md) and [docs/details.md](docs/details.md).
 
@@ -23,7 +23,7 @@ A short guide for AI coding agents. People: see [README.md](README.md) and [docs
 - `src/policy.rs` decides · `src/guard.rs` acts · `src/mac.rs` is macOS · `src/windows.rs` and `src/windows/` are Windows
 - `src/balance.rs` recognises heavy commands and handles hooks · `src/ui.rs` and `src/bars.rs` draw the dashboard · `src/history.rs` is the log
 - `docs/details.md` how it works · `docs/tests.md` what is proven · `CHANGELOG.md` plain-English changes
-- The instructions for AI agents that use ahenobarbus are in [site/agents.md](site/agents.md), served at https://www.aheno.xyz/agents.md
+- The instructions for AI agents that use aheno are in [site/agents.md](site/agents.md), served at https://www.aheno.xyz/agents.md
 
 ## Issues
 

@@ -1,6 +1,6 @@
 {
   "name": "ahenobarbus",
-  "description": "ahenobarbus CLI: a load balancer for AI agents, for Mac and Windows",
+  "description": "aheno: a load balancer for AI agents, for Mac and Windows",
   "owner": { "name": "farilyaz" },
   "plugins": [
     {
@@ -9,7 +9,7 @@
       "strict": false,
       "version": "0.4.6",
       "skills": ["./skills/mac-freezing"],
-      "description": "ahenobarbus CLI keeps your Mac responsive while many AI agents run"
+      "description": "aheno keeps your Mac responsive while many AI agents run"
     }
   ]
 }

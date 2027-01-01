@@ -16,7 +16,7 @@ const NOTE: &str = "## Heavy commands on this Mac
 - If a command prints `aheno: paused`, it is safe and continues by itself. Do not kill or restart it.";
 
 pub const AGENTS: &str = "
-  ahenobarbus helps this Mac stay responsive when many agents work at once.
+  aheno helps this Mac stay responsive when many agents work at once.
 
   aheno check [--json]   ask before heavy work: go, careful or wait
                          exit code 0 to go ahead, 75 to wait. It also says what is
@@ -158,7 +158,7 @@ fn asks_first(hooks: &[PathBuf]) -> bool {
     hooks.iter().any(|f| f.ends_with(".codex/hooks.json"))
 }
 
-pub const ABOUT_GUARD: &str = "ahenobarbus then works in the background. When the Mac struggles while you use it, agents' jobs make room for your apps. Before it gets too hot or full, it slows or pauses the newest heavy jobs, and lets them go on afterwards. Nothing is ever killed.";
+pub const ABOUT_GUARD: &str = "aheno then works in the background. When the Mac struggles while you use it, agents' jobs make room for your apps. Before it gets too hot or full, it slows or pauses the newest heavy jobs, and lets them go on afterwards. Nothing is ever killed.";
 
 /// An agent runs setup: one window, one click, everything done.
 fn run_for_agent() -> io::Result<()> {
@@ -191,7 +191,7 @@ pub fn run() -> io::Result<()> {
     if !(io::stdin().is_terminal() && io::stdout().is_terminal()) {
         return run_for_agent();
     }
-    println!("\n  ahenobarbus keeps your Mac smooth while AI agents work.\n");
+    println!("\n  aheno keeps your Mac smooth while AI agents work.\n");
     println!("  - Runs in the background, also after you close this window and after a restart");
     println!("  - When the Mac struggles, agents' jobs make room for what you are using");
     println!("  - Nothing is ever killed. To undo everything: aheno uninstall\n");

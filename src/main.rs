@@ -1,5 +1,5 @@
 #[cfg(not(any(target_os = "macos", windows)))]
-compile_error!("ahenobarbus supports macOS and Windows only.");
+compile_error!("aheno supports macOS and Windows only.");
 
 #[cfg(windows)]
 mod windows;
@@ -321,8 +321,8 @@ fn main() {
             println!(
                 "{}",
                 match enforce {
-                    true => "ahenobarbus is on, and starts at login. You can close this window: it works in the background.",
-                    false => "ahenobarbus is watching, and will start at login. It writes a log, but does not act.",
+                    true => "aheno is on, and starts at login. You can close this window: it works in the background.",
+                    false => "aheno is watching, and will start at login. It writes a log, but does not act.",
                 }
             );
         }
@@ -330,7 +330,7 @@ fn main() {
             byhand::clear();
             let notes = or_fail(setup::forget());
             match or_fail(login::uninstall()) || notes > 0 {
-                true => println!("ahenobarbus is off, and will no longer start at login."),
+                true => println!("aheno is off, and will no longer start at login."),
                 false => println!("It was not installed."),
             }
         }

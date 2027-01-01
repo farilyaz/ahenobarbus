@@ -93,7 +93,7 @@ fn ask(text: &str, button: &str, patience: u32) -> Answer {
         "on run argv",
         "set agree to item 2 of argv",
         "activate",
-        "set r to display dialog (item 1 of argv) with title \"ahenobarbus\" buttons {\"Not now\", agree} default button \"Not now\" giving up after ((item 3 of argv) as integer)",
+        "set r to display dialog (item 1 of argv) with title \"aheno\" buttons {\"Not now\", agree} default button \"Not now\" giving up after ((item 3 of argv) as integer)",
         "if gave up of r then return \"silence\"",
         "if button returned of r is agree then return \"yes\"",
         "return \"no\"",

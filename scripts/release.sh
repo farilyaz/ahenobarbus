@@ -30,7 +30,7 @@ awk '/^## /{n++} n==1 && !/^## /' CHANGELOG.md >"$temp/notes.md"
 # The installers fetch this one after a download from the website, so that GitHub counts those too.
 echo "Fetched once per install from aheno.xyz, so the number of downloads includes those." >"$temp/from-aheno.xyz.txt"
 gh release create "v$version" "$temp/from-aheno.xyz.txt" dist/*.tar.xz dist/*.exe dist/*.sha256 install.sh install.ps1 \
-    --repo farilyaz/ahenobarbus --target "$(git rev-parse HEAD)" --title "ahenobarbus CLI $version" --notes-file "$temp/notes.md"
+    --repo farilyaz/ahenobarbus --target "$(git rev-parse HEAD)" --title "aheno $version" --notes-file "$temp/notes.md"
 # The website hands out the same files, which is faster. Its repository is next to this one.
 site=${AHENO_SITE:-../site}
 if [ -d "$site/dl" ]; then

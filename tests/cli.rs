@@ -542,7 +542,7 @@ fn only_a_crisis_that_lasts_notifies_and_only_once() {
     sleep(Duration::from_millis(800));
     assert_eq!(read("notes"), "");
     lab.set(DANGER);
-    wait_for("the note", || read("notes").starts_with("ahenobarbus: Memory is almost gone: "));
+    wait_for("the note", || read("notes").starts_with("aheno: Memory is almost gone: "));
     lab.set(CALM);
     wait_for("job to resume", || !lab.paused(2));
     lab.set(DANGER);

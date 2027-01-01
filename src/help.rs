@@ -1,6 +1,6 @@
 //! All help texts, and what to say about a mistyped command.
 pub const HELP: &str = "
-  ahenobarbus keeps your Mac smooth while many AI agents run.
+  aheno keeps your Mac smooth while many AI agents run.
 
     aheno setup        turn it on. One question, then you can forget about it
     aheno              how your Mac is doing, live. q closes it
@@ -13,7 +13,7 @@ pub const HELP: &str = "
 ";
 
 pub const ALL: &str = "
-  ahenobarbus keeps your Mac responsive while many AI agents run.
+  aheno keeps your Mac responsive while many AI agents run.
 
   LOOK
     aheno                    how your Mac is doing, live. Arrow keys and p pause a job

@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet
+
+- One name everywhere: aheno. It is short for Ahenobarbus, its first name
+- `aheno update` still works if the project gets a new address on GitHub
+
 ## 0.4.6
 
 In short: scripts can now read the log as JSON, and installs are counted even when GitHub answers slowly. To get it: `aheno update`, or `brew upgrade aheno`.

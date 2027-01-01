@@ -137,12 +137,8 @@ pub fn confirm(text: &str) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_YESNO};
     let text: Vec<_> = text.encode_utf16().chain([0]).collect();
     unsafe {
-        MessageBoxW(
-            ptr::null_mut(),
-            text.as_ptr(),
-            windows_sys::core::w!("ahenobarbus"),
-            MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
-        ) == IDYES
+        MessageBoxW(ptr::null_mut(), text.as_ptr(), windows_sys::core::w!("aheno"), MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION)
+            == IDYES
     }
 }
 

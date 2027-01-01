@@ -1,6 +1,6 @@
 # Scripts
 
-This folder holds the experiment scripts used to measure ahenobarbus on a real Mac, plus two release scripts for the maintainer. All of them are **macOS-only**.
+This folder holds the experiment scripts used to measure aheno on a real Mac, plus two release scripts for the maintainer. All of them are **macOS-only**.
 
 For the automatic tests (`cargo test`), which use made-up readings and `sleep` commands and never strain your Mac, see [`docs/details.md#develop`](../docs/details.md#develop).
 

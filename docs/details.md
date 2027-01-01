@@ -1,4 +1,4 @@
-# How ahenobarbus works
+# How aheno works
 
 The short version is in the [README](../README.md). Every setting is in `aheno help options`.
 
@@ -6,7 +6,7 @@ This page describes the Mac version, which does all of it. On Windows, commands 
 
 ## When it steps in
 
-On a small Mac, macOS can report a memory "warning" while everything feels fine, so that warning alone is ignored. ahenobarbus waits for a real sign:
+On a small Mac, macOS can report a memory "warning" while everything feels fine, so that warning alone is ignored. aheno waits for a real sign:
 
 | Sign | What it does |
 | --- | --- |
@@ -28,7 +28,7 @@ When memory runs out it looks four times a second, otherwise once. If memory is 
 
 An app you are looking at needs a fast core for a few milliseconds, many times a second. macOS is good at that, even with ten busy jobs. It fails when memory is short as well: then your app waits for memory and for the cores.
 
-So while you are at the Mac, and it is full, and it struggles, agents' jobs work on the slower cores. Struggling means that memory keeps moving to the disk, that it runs out, or that ahenobarbus itself wakes up late. The jobs get everything back after 15 seconds with room, or when you have not touched the keyboard, mouse or trackpad for 5 minutes. ahenobarbus only asks macOS how long ago that was, never what you typed or clicked.
+So while you are at the Mac, and it is full, and it struggles, agents' jobs work on the slower cores. Struggling means that memory keeps moving to the disk, that it runs out, or that aheno itself wakes up late. The jobs get everything back after 15 seconds with room, or when you have not touched the keyboard, mouse or trackpad for 5 minutes. aheno only asks macOS how long ago that was, never what you typed or clicked.
 
 There is no kernel extension, which would need weaker security settings and could itself crash a Mac. It uses the controls that macOS gives every program, and the kernel does the rest. That also means that it cannot speed up an app. It can only keep others out of its way. Moved jobs take longer: of six busy ones, with one left on a fast core, all together got 52% of the work done. Intel Macs have no slower cores, so there it only lowers the priority of these jobs.
 
@@ -46,7 +46,7 @@ macOS has no way to give a program a fixed percentage. So when an agent takes cl
 
 ### Staying cool
 
-macOS only says that a Mac is warm once it already is. So ahenobarbus watches the fast cores, which make nearly all of the heat. Short bursts are free. If they stay busy, it eases jobs until they are not.
+macOS only says that a Mac is warm once it already is. So aheno watches the fast cores, which make nearly all of the heat. Short bursts are free. If they stay busy, it eases jobs until they are not.
 
 How much a Mac can take depends on the Mac, so it learns. It starts at 75% of the fast cores. Every time macOS reports heat it allows 20 points less, and 10 less for each half minute that lasts, down to 35%. One steady job on one core is about 25%, so that always has full speed. Every 30 minutes of hard work without heat it allows 5 more, up to 100%, which means no limit. `aheno mode` shows the number. It is in `~/.aheno/budget`; delete the file to start again.
 
@@ -95,7 +95,7 @@ It never touches:
 
 Nothing is ever killed. A paused job continues exactly where it stopped. No job that someone waits for is paused for more than 90 seconds at once, plus 10 for each big job that comes back before it, unless you change that or use strict mode. A slowed job that gets almost nothing done for 15 seconds, because other programs fill the slower cores, goes back to full speed for at least 30.
 
-**If ahenobarbus crashes, your jobs resume.** A small helper process watches the guard. If the guard dies, even from `kill -9`, the helper undoes everything. The tests check this.
+**If aheno crashes, your jobs resume.** A small helper process watches the guard. If the guard dies, even from `kill -9`, the helper undoes everything. The tests check this.
 
 ## Reading the dashboard
 
@@ -104,12 +104,12 @@ Every line is a name, a graph and a value.
 - **cpu:** the last 52 readings, one per second. Old ones fade, and whatever is over your cap is red.
 - **memory:** how full it is. It turns amber, then red, as it runs out.
 - **heat:** empty while all is well. Then a fuse burns towards the bomb as macOS reports more heat.
-- **Apps:** one square per agent. Working ones are bright and pulse, and "2 of 5 busy" says the same. An agent that waits for an answer, or for a command to finish, is not busy itself. Codex runs several agents in one program, so ahenobarbus counts its open conversation files. It never reads them.
+- **Apps:** one square per agent. Working ones are bright and pulse, and "2 of 5 busy" says the same. An agent that waits for an answer, or for a command to finish, is not busy itself. Codex runs several agents in one program, so aheno counts its open conversation files. It never reads them.
 - **Jobs:** every job is a train. More CPU makes it longer, slowed ones crawl, waiting ones stand still. The number is its share of the whole Mac. Only the five biggest are listed, and paused ones are only counted. Jobs that use little CPU and memory are left out.
 
 ## Agents
 
-`aheno check` answers `go`, `careful` (it is hot, or memory is getting low) or `wait` (memory is almost out). The exit code is 0 for the first two and 75 for `wait`. It also says what is wrong and what ahenobarbus does about it: every job that is slowed or paused, for how long, why, and whether the agent that asks has started it. When memory is short it names the biggest apps. `--json` gives the same for programs, with free memory and heat.
+`aheno check` answers `go`, `careful` (it is hot, or memory is getting low) or `wait` (memory is almost out). The exit code is 0 for the first two and 75 for `wait`. It also says what is wrong and what aheno does about it: every job that is slowed or paused, for how long, why, and whether the agent that asks has started it. When memory is short it names the biggest apps. `--json` gives the same for programs, with free memory and heat.
 
 If a job started with `aheno run` is paused, the agent sees `aheno: paused to protect this Mac` and is told not to kill or restart it. A paused job that was started any other way gets no message.
 
@@ -163,7 +163,7 @@ The hook returns `{"permission":"allow"}` immediately for light commands or afte
 { "permission": "deny", "user_message": "No room for cargo test", "agent_message": "No room for cargo test" }
 ```
 
-The hook can wait for jobs ahenobarbus already tracks. The process tracker recognizes `cursor-agent`, so commands launched directly by the editor without that ancestor may go uncounted once running. Cloud agents do not read this local file.
+The hook can wait for jobs aheno already tracks. The process tracker recognizes `cursor-agent`, so commands launched directly by the editor without that ancestor may go uncounted once running. Cloud agents do not read this local file.
 
 ## Log JSON on macOS
 
@@ -204,7 +204,7 @@ aheno run cargo test
 By default one job runs per 8 GB of physical memory, with at least one slot.
 Use `run --slots 1` in both terminals to make a second build wait for the first.
 To let two run at once, use `run --slots 2` in both terminals. The queue works only while
-the wrapper is running. When there is no matching executable, ahenobarbus also checks
+the wrapper is running. When there is no matching executable, aheno also checks
 PATH for extensions in PATHEXT, so `aheno run npm test` finds `npm.cmd`.
 
 Run `aheno log` to see the last 30 waits, newest first. Each entry gives the wrapper PID,
@@ -234,7 +234,7 @@ While protection is on, pick a job in `aheno` with the arrow keys and press `p`.
 
 ## Notifications
 
-Slowing and pausing jobs happens in silence. You only hear about what ahenobarbus cannot solve alone, and it names the apps that use the most.
+Slowing and pausing jobs happens in silence. You only hear about what aheno cannot solve alone, and it names the apps that use the most.
 
 **Your Mac is overloaded.** You are using it, and for about two minutes it really lagged or had 15% or less of its memory free, although jobs were held back already. A busy disk alone, or a job that is paused already, is no reason. Once, until that is over, and at most every three hours.
 

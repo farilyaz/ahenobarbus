@@ -427,7 +427,7 @@ impl Warnings {
                         .map(|(app, mem)| format!("{app} uses the most memory, {}. Closing it helps the most.", gb(mem))),
                 };
                 let text = text.unwrap_or("Save your work, and close what you do not need.".into());
-                if self.alerts.send(crate::alert::CRISIS, &format!("ahenobarbus: {title}"), &text) {
+                if self.alerts.send(crate::alert::CRISIS, &format!("aheno: {title}"), &text) {
                     say(&format!("notified you: {title}. {text}"));
                 }
             }
@@ -443,8 +443,7 @@ impl Warnings {
                 let most: Vec<_> = most.map(|(app, mem)| format!("{app} uses {}", gb(mem))).collect();
                 let most = if most.is_empty() { String::new() } else { format!("{}. ", most.join(", ")) };
                 let text = format!("{who}{most}Close what you do not need, or your Mac will keep lagging.");
-                if self.alerts.send(crate::alert::OVERLOAD, "ahenobarbus: too much is running, your Mac is getting cooked", &text)
-                {
+                if self.alerts.send(crate::alert::OVERLOAD, "aheno: too much is running, your Mac is getting cooked", &text) {
                     say(&format!("notified you: too much is running. {text}"));
                 }
             }
