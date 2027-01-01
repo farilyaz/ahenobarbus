@@ -4,7 +4,7 @@ use crate::{
     balance,
     bars::{self, ink, Cells, Hue, Ink, PAST, WIDE},
     byhand, jobs, keeper, lists,
-    looks::{Job, Look, Pace, Scene, Stage},
+    looks::{self, Agents, Look, Scene, Stage},
     mac,
     policy::{self, Health},
     queue,
@@ -237,14 +237,6 @@ fn group(jobs: Vec<Row>, limit: usize) -> (Vec<Row>, Count) {
     (rows, count)
 }
 
-/// The biggest paused jobs, one row for each name.
-fn paused(jobs: &[Row]) -> Vec<Row> {
-    let same = jobs.iter().filter(|r| r.state == State::Paused).map(|r| Row { state: State::Held, ..r.clone() });
-    let mut rows = group(same.collect(), 2).0;
-    rows.iter_mut().for_each(|r| r.state = State::Paused);
-    rows
-}
-
 #[derive(Clone)]
 struct View {
     vitals: policy::Vitals,
@@ -256,8 +248,6 @@ struct View {
     strict: bool,
     apps: Vec<App>,
     rows: Vec<Row>,
-    /// The biggest jobs that aheno paused. Only the new looks show them.
-    held: Vec<Row>,
     count: Count,
     /// Stays open until you close it.
     live: bool,
@@ -487,7 +477,6 @@ fn look(gap: Duration, services: &jobs::Services) -> View {
         local: false,
         light: 1.0,
     }));
-    let held = paused(&found);
     let (rows, count) = group(found, JOBS);
     let mut apps = agents::apps(&old_agents, &agents::find(&table), nanos);
     apps.iter_mut().for_each(|a| a.cpu = (a.cpu / cores.len().max(1) as f32).min(100.0));
@@ -502,7 +491,6 @@ fn look(gap: Duration, services: &jobs::Services) -> View {
         strict: crate::mode::strict(),
         apps,
         rows,
-        held,
         count,
         live: false,
         pick: None,
@@ -654,7 +642,6 @@ fn demo(second: usize) -> View {
         })
     };
     let jobs: Vec<Row> = jobs.into_iter().filter_map(row).collect();
-    let held = paused(&jobs);
     let (rows, count) = group(jobs, JOBS);
     let cpu = (rows.iter().map(|r| r.cpu).sum::<f32>() as i32 + 6 + s as i32 % 4).min(100);
     View {
@@ -681,7 +668,6 @@ fn demo(second: usize) -> View {
             ]
         },
         rows,
-        held,
         count,
         live: false,
         pick: None,
@@ -690,47 +676,20 @@ fn demo(second: usize) -> View {
 
 /// What the new looks need to know.
 fn scene(v: &View) -> Scene {
-    let mut rows: Vec<&Row> = v.rows.iter().chain(&v.held).collect();
-    // By age, so that nobody changes places when their state changes.
-    rows.sort_by_key(|r| (r.state == State::Waiting, r.start, r.pid));
-    rows.dedup_by_key(|r| r.pid);
-    let job = |r: &Row| Job {
-        id: r.pid,
-        name: short(&r.name, r.count),
-        cpu: r.cpu,
-        pace: match r.state {
-            State::Working => Pace::Full,
-            State::Slowed => Pace::Slowed,
-            State::Held | State::Paused => Pace::Paused,
-            State::Waiting => Pace::Waiting,
-        },
-        value: r.value().0,
-        light: r.light,
-    };
-    let jobs = rows.into_iter().map(job).collect();
     let c = v.count;
     let all = [(c.slowed, "slowed"), (c.paused, "paused"), (c.waiting, "waiting")];
     let all: Vec<String> = all.iter().filter(|(n, _)| *n > 0).map(|(n, what)| format!("{n} {what}")).collect();
-    let agents: usize = v.apps.iter().map(|a| a.agents).sum();
     Scene {
-        jobs,
+        apps: v.apps.iter().map(|a| Agents { name: a.name.clone(), all: a.agents, busy: a.busy, cpu: a.cpu }).collect(),
         cpu: v.cpu,
+        memory: v.used,
         heat: v.vitals.thermal,
         says: match () {
-            _ if v.guard == "off" => "protection is off, turn it on: aheno setup".into(),
-            _ if !all.is_empty() => all.join(", "),
-            _ if c.running == 0 => "nothing heavy is running".into(),
-            _ => "everything runs at full speed".into(),
+            _ if v.guard == "off" => "protection is off: aheno setup".into(),
+            _ if all.is_empty() => "all at full speed".into(),
+            _ => all.join(", "),
         },
-        facts: format!("{agents} agents   cpu {:.0}%   memory {:.0}%   heat {}", v.cpu, v.used, heat(v.vitals.thermal)),
-        hint: format!("{}1 2 3 4 changes the look, q closes", if v.guard.contains("demo") { "demo data, " } else { "" }),
-    }
-}
-
-fn short(name: &str, count: usize) -> String {
-    match count {
-        1 => clean(name, 13).trim_end().into(),
-        n => format!("{} ×{n}", clean(name, 9).trim_end()),
+        hint: format!("{}1 to 7 changes the look, q closes", if v.guard.contains("demo") { "demo data, " } else { "" }),
     }
 }
 
@@ -770,6 +729,10 @@ pub fn top(pretend: bool) -> io::Result<()> {
     let mut frame = 0;
     let (mut pick, mut missing) = (None, 0);
     let mut stage = Look::chosen().map(Stage::new);
+    if let Some(stage) = stage.as_mut().filter(|_| pretend) {
+        // As if it had been open for a while.
+        (0..260).for_each(|n| stage.remember(&scene(&demo((n as f32 / looks::RATE) as usize))));
+    }
     let (open, mut last) = (Instant::now(), 0.0);
     let result = loop {
         let typed = keys.read();
@@ -814,8 +777,8 @@ pub fn top(pretend: bool) -> io::Result<()> {
             }
             let now = open.elapsed().as_secs_f32();
             let lines = match &mut stage {
-                Some(stage) => stage.draw(&scene(&view), now, (now - last).min(0.3), size()),
-                None => draw(&view, frame, size()).iter().map(|l| p.line(l)).collect(),
+                Some(stage) if stage.look != Look::Today => stage.draw(&scene(&view), now, (now - last).min(0.3), size()),
+                _ => draw(&view, frame, size()).iter().map(|l| p.line(l)).collect(),
             };
             last = now;
             // Clear the rest of each line instead of the screen, so nothing flickers.
@@ -857,6 +820,9 @@ fn glide(from: Option<&View>, to: &View, past: &[u32]) -> View {
     if let Some(old) = from {
         v.cpu = ease(old.cpu, to.cpu);
         v.used = ease(old.used, to.used);
+        for a in &mut v.apps {
+            a.cpu = old.apps.iter().find(|o| o.name == a.name).map_or(a.cpu, |o| ease(o.cpu, a.cpu));
+        }
         for r in &mut v.rows {
             if let Some(o) = old.rows.iter().find(|o| (o.pid, &o.name) == (r.pid, &r.name)) {
                 r.cpu = ease(o.cpu, r.cpu);
@@ -920,7 +886,6 @@ mod tests {
                 Row { local: true, ..row("a-really-long-script-name-that-never-ends.py", 99999, State::Slowed) },
                 row("make", 5, State::Waiting),
             ],
-            held: vec![],
             count: Count { running: 3, paused: 24, waiting: 1, slowed: 1, more: 2 },
             live: false,
             pick: None,
