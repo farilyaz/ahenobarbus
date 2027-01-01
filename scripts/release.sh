@@ -11,7 +11,8 @@ git fetch -q origin main
 [ -z "$(git ls-remote --tags origin "v$version")" ] || stop "v$version is already published"
 [ "$(sed -n 's/^## //p' CHANGELOG.md | head -1)" = "$version" ] || stop "CHANGELOG.md does not start with $version"
 grep -q "\"version\": \"$version\"" .claude-plugin/marketplace.json || stop ".claude-plugin/marketplace.json has another version"
-cargo test --locked
+# More at once would starve the jobs that the tests start.
+cargo test --locked -- --test-threads 2
 scripts/package.sh
 # GitHub builds the programs for Linux and Windows, once all of its tests pass for exactly this version.
 run=$(gh run list --repo farilyaz/ahenobarbus --workflow ci.yml --commit "$(git rev-parse HEAD)" --limit 1 --json databaseId --jq '.[0].databaseId')
