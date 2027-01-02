@@ -86,7 +86,7 @@ handling: aheno slowed 2 jobs. They continue by themselves, so do not kill or re
 
 "You" is the agent that asks, so it knows why its build is slow and does not start it again.
 
-It can also ask about one command, before it starts it:
+On Mac and Linux it can also ask about one command, before it starts it:
 
 ```console
 $ aheno check cargo test

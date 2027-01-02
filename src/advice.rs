@@ -192,7 +192,8 @@ impl Watch {
         let limit = Duration::from_millis(limit);
         thread::spawn(move || {
             let mut quiet = Quiet::new(limit, Instant::now());
-            for n in 0u64.. {
+            let mut n = 0u64;
+            loop {
                 watched.least_free.fetch_min(os::vitals().free_pct, Relaxed);
                 // The whole list of processes is more work, so look less often.
                 if n % 10 == 0 {
@@ -203,6 +204,7 @@ impl Watch {
                         eprintln!("aheno: `{name}` has done nothing for {}. It may wait for an answer, a lock or the network. Look at it before you wait longer.", about(time.as_secs()));
                     }
                 }
+                n += 1;
                 thread::sleep((limit / 20).min(Duration::from_secs(1)));
             }
         });
