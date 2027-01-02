@@ -11,21 +11,33 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn group(agent: &str, program: &str) -> io::Result<Value> {
+/// The longest wait for a turn, in seconds. The same as on a Mac in strict mode.
+const LONGEST: u64 = 240;
+/// A hook that an older version wrote has no `--wait`, and the agent stops it after 40 seconds.
+const WITHOUT_A_NUMBER: u64 = 30;
+/// Low memory alone is no reason to wait longer than this, the same as for `aheno run`.
+const FOR_MEMORY: Duration = Duration::from_secs(60);
+/// What the agent runs. Its own limit has to be longer than the wait: some agents block a
+/// command when the hook runs out of time.
+const HOOK: [&str; 3] = ["hook", "--wait", "240"];
+const OLD_HOOK: [&str; 1] = ["hook"];
+const TIMEOUT: u64 = 330;
+
+fn group(agent: &str, program: &str, hook: &[&str]) -> io::Result<Value> {
     if agent == "claude" {
         return Ok(json!({"matcher": "Bash|PowerShell", "hooks": [
-            {"type": "command", "command": program, "args": ["hook"], "timeout": 40}
+            {"type": "command", "command": program, "args": hook, "timeout": TIMEOUT}
         ]}));
     }
     // Codex accepts a command line. Avoid shell expansion inside double quotes.
     if program.contains(['"', '%', '$', '`', '!', '\n', '\r']) {
         return Err(io::Error::other("move aheno to a path without shell expansion characters"));
     }
-    let command = format!("\"{}\" hook", program.replace('\\', "/"));
+    let command = format!("\"{}\" {}", program.replace('\\', "/"), hook.join(" "));
     if agent == "cursor" {
-        return Ok(json!({"command": command, "timeout": 40}));
+        return Ok(json!({"command": command, "timeout": TIMEOUT}));
     }
-    Ok(json!({"matcher": "Bash", "hooks": [{"type": "command", "command": command, "timeout": 40}]}))
+    Ok(json!({"matcher": "Bash", "hooks": [{"type": "command", "command": command, "timeout": TIMEOUT}]}))
 }
 
 fn settings(agent: &str) -> io::Result<PathBuf> {
@@ -44,7 +56,8 @@ fn settings(agent: &str) -> io::Result<PathBuf> {
     Ok(root.join(file))
 }
 
-fn edit(doc: &mut Value, ours: Value, add: bool, cursor: bool) -> io::Result<bool> {
+/// Adds or removes our hook. One that an older version wrote is brought up to date, or removed too.
+fn edit(doc: &mut Value, ours: Value, old: &Value, add: bool, cursor: bool) -> io::Result<bool> {
     let invalid = || io::Error::other("unexpected settings format, file left alone");
     let root = doc.as_object_mut().ok_or_else(invalid)?;
     let event = if cursor { "beforeShellExecution" } else { "PreToolUse" };
@@ -56,26 +69,38 @@ fn edit(doc: &mut Value, ours: Value, add: bool, cursor: bool) -> io::Result<boo
     }
     let events = root.entry("hooks").or_insert(json!({})).as_object_mut().ok_or_else(invalid)?;
     let groups = events.entry(event).or_insert(json!([])).as_array_mut().ok_or_else(invalid)?;
-    let expected = if cursor { &ours } else { &ours["hooks"][0] };
-    let matches = |hook: &Value| {
-        hook["command"] == expected["command"] && hook["type"] == expected["type"] && hook["args"] == expected["args"]
+    let handler = |group: &Value| if cursor { group.clone() } else { group["hooks"][0].clone() };
+    let (new, old) = (handler(&ours), handler(old));
+    let (mut found, mut updated) = (false, false);
+    let mut keep = |hook: &mut Value| {
+        let is = |other: &Value| ["command", "type", "args"].iter().all(|key| hook[*key] == other[*key]);
+        let outdated = is(&old);
+        if !outdated && !is(&new) {
+            return true;
+        }
+        found = true;
+        if add && outdated {
+            for key in ["command", "args", "timeout"] {
+                if let Some(value) = new.get(key) {
+                    hook[key] = value.clone();
+                }
+            }
+            updated = true;
+        }
+        add
     };
-    let mut found = false;
     groups.retain_mut(|group| {
         if cursor {
-            let ours = matches(group);
-            found |= ours;
-            return add || !ours;
+            return keep(group);
         }
         let Some(list) = group.get_mut("hooks").and_then(Value::as_array_mut) else { return true };
         let len = list.len();
-        list.retain(|hook| {
-            let ours = matches(hook);
-            found |= ours;
-            add || !ours
-        });
+        list.retain_mut(&mut keep);
         len == 0 || !list.is_empty()
     });
+    if updated {
+        return Ok(true);
+    }
     if found == add {
         return Ok(false);
     }
@@ -148,7 +173,8 @@ pub fn configure(agent: &str, add: bool) -> io::Result<()> {
         path => path?,
     };
     let exe = env::current_exe()?;
-    let ours = group(agent, exe.to_str().ok_or_else(|| io::Error::other("invalid executable path"))?)?;
+    let program = exe.to_str().ok_or_else(|| io::Error::other("invalid executable path"))?;
+    let (ours, old) = (group(agent, program, &HOOK)?, group(agent, program, &OLD_HOOK)?);
     if path.is_symlink() {
         return Err(io::Error::other("settings file is a symlink, left alone"));
     }
@@ -157,13 +183,13 @@ pub fn configure(agent: &str, add: bool) -> io::Result<()> {
         Some(bytes) => serde_json::from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes))?,
         None => json!({}),
     };
-    if !edit(&mut doc, ours, add, agent == "cursor")? {
+    if !edit(&mut doc, ours, &old, add, agent == "cursor")? {
         println!("No change to {}", path.display());
         return Ok(());
     }
     if add
         && !confirm(&format!(
-            "Let aheno delay heavy {agent} commands for up to 30 seconds across your projects?\n\nProgram: {}\nSettings: {}",
+            "Let aheno delay heavy {agent} commands for up to 4 minutes across your projects?\n\nProgram: {}\nSettings: {}",
             exe.display(),
             path.display()
         ))
@@ -256,7 +282,18 @@ fn scan(line: &str, shells_left: u8) -> bool {
     })
 }
 
-pub fn hook() {
+/// How long the hook may wait. A number it cannot read must not end in an error: agents block
+/// the command then.
+pub fn longest_wait(number: Option<&str>) -> Duration {
+    Duration::from_secs(number.and_then(|n| n.parse().ok()).unwrap_or(WITHOUT_A_NUMBER).min(LONGEST))
+}
+
+/// Whether to wait on, given how long a slot has been free, if one is.
+fn no_room(slot_free_for: Option<Duration>, free_percent: Option<u32>) -> bool {
+    slot_free_for.is_none_or(|time| time < FOR_MEMORY && free_percent.is_some_and(|n| n <= TOO_LITTLE))
+}
+
+pub fn hook(longest: Duration) {
     let Ok(input) = serde_json::from_reader::<_, Value>(io::stdin().lock().take(1 << 20)) else { return };
     let cursor = input["hook_event_name"] == "beforeShellExecution";
     let line = if cursor {
@@ -268,9 +305,15 @@ pub fn hook() {
     };
     if env::var_os("AHENO_JOB").is_none() && line.as_str().is_some_and(heavy) {
         let (start, slots) = (Instant::now(), slots_here());
-        while start.elapsed() < Duration::from_secs(30)
-            && (free_percent().is_some_and(|n| n <= TOO_LITTLE) || matches!(free_slot(slots), Ok(None)))
-        {
+        let mut free_since = None;
+        while start.elapsed() < longest {
+            free_since = match free_slot(slots) {
+                Ok(None) => None,
+                _ => free_since.or_else(|| Some(Instant::now())),
+            };
+            if !no_room(free_since.map(|t| t.elapsed()), free_percent()) {
+                break;
+            }
             thread::sleep(Duration::from_millis(100));
         }
     }
@@ -283,28 +326,88 @@ pub fn hook() {
 mod tests {
     use super::*;
 
+    /// What we write now, and what an older version wrote.
+    fn both(agent: &str, program: &str) -> (Value, Value) {
+        (group(agent, program, &HOOK).unwrap(), group(agent, program, &OLD_HOOK).unwrap())
+    }
+
     #[test]
     fn settings_round_trip() {
         for agent in ["codex", "cursor", "claude"] {
             let cursor = agent == "cursor";
             let before = json!({"version":1,"hooks":{"other":[1]}});
             let mut doc = before.clone();
-            let ours = group(agent, r"C:\Program Files\aheno.exe").unwrap();
-            assert!(edit(&mut doc, ours.clone(), true, cursor).unwrap());
-            assert!(!edit(&mut doc, ours.clone(), true, cursor).unwrap());
-            assert!(edit(&mut doc, ours, false, cursor).unwrap());
+            let (ours, old) = both(agent, r"C:\Program Files\aheno.exe");
+            assert!(edit(&mut doc, ours.clone(), &old, true, cursor).unwrap());
+            assert!(!edit(&mut doc, ours.clone(), &old, true, cursor).unwrap());
+            assert!(edit(&mut doc, ours, &old, false, cursor).unwrap());
             assert_eq!(before, doc);
         }
+    }
+
+    #[test]
+    fn setup_updates_a_hook_of_an_older_version_and_uninstall_removes_it() {
+        for agent in ["codex", "cursor", "claude"] {
+            let cursor = agent == "cursor";
+            let (ours, old) = both(agent, r"C:\Tools\aheno.exe");
+            let (another, _) = both(agent, r"C:\Other\aheno.exe");
+            let event = if cursor { "beforeShellExecution" } else { "PreToolUse" };
+            let settings = |mut group: Value, timeout: u64| {
+                let hook = if cursor { &mut group } else { &mut group["hooks"][0] };
+                hook["timeout"] = json!(timeout);
+                hook["note"] = json!("mine");
+                json!({"version": 1, "hooks": {event: [group, another.clone()]}})
+            };
+            // Also when somebody changed the time: 90 seconds are too short for the longer wait.
+            for timeout in [40, 90] {
+                let mut doc = settings(old.clone(), timeout);
+                assert!(edit(&mut doc, ours.clone(), &old, true, cursor).unwrap());
+                assert_eq!(doc, settings(ours.clone(), TIMEOUT), "{agent}");
+                assert!(!edit(&mut doc, ours.clone(), &old, true, cursor).unwrap());
+
+                let mut doc = settings(old.clone(), timeout);
+                assert!(edit(&mut doc, ours.clone(), &old, false, cursor).unwrap());
+                assert_eq!(doc, json!({"version": 1, "hooks": {event: [another.clone()]}}), "{agent}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_wait_has_a_default_and_a_limit() {
+        let wait = |number| longest_wait(number).as_secs();
+        assert_eq!(wait(None), 30, "older settings stop the hook after 40 seconds");
+        assert_eq!(wait(Some("many")), 30);
+        assert_eq!(wait(Some("-1")), 30);
+        assert_eq!(wait(Some("5")), 5);
+        assert_eq!(wait(Some("100000")), 240);
+        assert_eq!(wait(HOOK.last().copied()), 240);
+        for agent in ["codex", "cursor", "claude"] {
+            let (ours, _) = both(agent, r"C:\Tools\aheno.exe");
+            let hook = if agent == "cursor" { &ours } else { &ours["hooks"][0] };
+            assert!(hook["timeout"].as_u64().unwrap() > LONGEST, "{agent} must not stop a hook that still waits");
+        }
+    }
+
+    #[test]
+    fn low_memory_alone_delays_a_command_by_a_minute_at_most() {
+        let free_for = |seconds| Some(Duration::from_secs(seconds));
+        for memory in [Some(90), Some(5), None] {
+            assert!(no_room(None, memory), "every slot is busy");
+        }
+        assert!(!no_room(free_for(0), Some(90)));
+        assert!(!no_room(free_for(0), None));
+        assert!(no_room(free_for(59), Some(TOO_LITTLE)));
+        assert!(!no_room(free_for(60), Some(TOO_LITTLE)));
     }
 
     #[test]
     fn changed_timeout_does_not_duplicate_or_strand_a_hook() {
         for agent in ["codex", "claude", "cursor"] {
             let cursor = agent == "cursor";
-            let ours = group(agent, r"C:\Tools\aheno.exe").unwrap();
-            let other = group(agent, r"C:\Other\aheno.exe").unwrap();
+            let (ours, old) = both(agent, r"C:\Tools\aheno.exe");
+            let (other, old_other) = both(agent, r"C:\Other\aheno.exe");
             let mut doc = json!({});
-            edit(&mut doc, ours.clone(), true, cursor).unwrap();
+            edit(&mut doc, ours.clone(), &old, true, cursor).unwrap();
             if cursor {
                 doc["hooks"]["beforeShellExecution"][0]["timeout"] = json!(90);
                 doc["hooks"]["beforeShellExecution"].as_array_mut().unwrap().push(other.clone());
@@ -313,10 +416,10 @@ mod tests {
                 handlers[0]["timeout"] = json!(90);
                 handlers.push(other["hooks"][0].clone());
             }
-            assert!(!edit(&mut doc, ours.clone(), true, cursor).unwrap());
-            assert!(edit(&mut doc, ours, false, cursor).unwrap());
+            assert!(!edit(&mut doc, ours.clone(), &old, true, cursor).unwrap());
+            assert!(edit(&mut doc, ours, &old, false, cursor).unwrap());
             let mut expected = json!({});
-            edit(&mut expected, other, true, cursor).unwrap();
+            edit(&mut expected, other, &old_other, true, cursor).unwrap();
             assert_eq!(doc, expected);
         }
     }

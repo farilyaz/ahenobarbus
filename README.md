@@ -47,7 +47,7 @@ aheno run cargo test
 | | Mac | Linux | Windows |
 | --- | :---: | :---: | :---: |
 | Heavy commands take turns, with `aheno run` | ✓ | ✓ | ✓ |
-| Agents' commands wait by themselves when there is no room | ✓ | ✓ | up to 30 seconds |
+| Agents' commands wait by themselves when there is no room | ✓ | ✓ | up to 4 minutes |
 | Works in the background against heat, full memory and lag | ✓ | ✓ | not yet |
 | Agents can ask if there is room, with `aheno check` | ✓ | ✓ | memory only |
 | The live dashboard | ✓ | ✓ | not yet |
@@ -160,7 +160,7 @@ No. If one `claude` process alone uses many GB, restart that session and run `cl
 Yes: the guard, the dashboard, the hooks and the log. It is one file that needs no other library, and it runs as a systemd service of your user, without root. It is new, so please [say how it goes](https://github.com/farilyaz/ahenobarbus/issues/new?template=how-it-went.yml).
 
 **Does it work on Windows?**
-Early and experimental. `aheno run` makes heavy commands take turns, hooks let Claude Code, Codex and Cursor wait up to 30 seconds for room, and `aheno check` looks at memory. Nothing runs in the background and nothing looks at heat yet.
+Early and experimental. `aheno run` makes heavy commands take turns, hooks let Claude Code, Codex and Cursor wait up to 4 minutes for room, and `aheno check` looks at memory. Nothing runs in the background and nothing looks at heat yet.
 
 **Does it prevent my Mac from crashing?**
 It is too early to promise that. The numbers are from one 8 GB MacBook Air, and [docs/tests.md](docs/tests.md) lists what is not proven.

@@ -241,10 +241,12 @@ To check before builds and tests, run `aheno setup claude`, `aheno setup codex` 
 Review the hook in `/hooks` in Claude Code or Codex. It applies across projects.
 Use `aheno uninstall codex` (or the other agent name) before moving aheno.exe.
 
-The hook waits up to 30 seconds while memory is low or every slot of `aheno run` is
-busy. It recognizes common builds in cmd and PowerShell, but can miss scripts
-and aliases. Hooks do not reserve slots. For strict ordering use `aheno run --slots 1`
-for both jobs. There is no background guard on Windows yet.
+The hook waits up to 4 minutes while every slot of `aheno run` is busy, and up to a minute
+when only memory is low. Then the command starts anyway. A hook from an older version waits
+30 seconds: run `aheno setup` for that agent again to update it. The hook recognizes common
+builds in cmd and PowerShell, but can miss scripts and aliases. Hooks do not reserve slots.
+For strict ordering use `aheno run --slots 1` for both jobs. There is no background guard
+on Windows yet.
 
 ## Pausing a job yourself
 

@@ -41,33 +41,52 @@ fn shell_hook_replies_follow_the_agent_format() {
 #[test]
 #[cfg(debug_assertions)]
 fn build_hook_waits_for_a_manual_slot_without_running_the_command() {
-    use std::{io::Write, os::windows::fs::OpenOptionsExt, time::Duration};
+    use std::{
+        io::Write,
+        os::windows::fs::OpenOptionsExt,
+        time::{Duration, Instant},
+    };
     let dir = std::env::temp_dir().join(format!("aheno blocked hook {}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     fs::write(dir.join("free"), "90").unwrap();
     // More than any computer here has, so all are taken.
-    let hold =
-        |i| fs::OpenOptions::new().write(true).create_new(true).share_mode(0).open(dir.join(format!("slot-{i}.lock"))).unwrap();
+    let hold = |i| {
+        let path = dir.join(format!("slot-{i}.lock"));
+        fs::OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).open(path).unwrap()
+    };
+    let hook = |args: &[&str]| {
+        let mut child = Command::new(BIN)
+            .arg("hook")
+            .args(args)
+            .current_dir(&dir)
+            .env_remove("AHENO_JOB")
+            .env("AHENO_HOME", &dir)
+            .env("AHENO_TEST_FREE", dir.join("free"))
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(br#"{"tool_name":"PowerShell","tool_input":{"command":"cargo test; echo ran > marker"}}"#)
+            .unwrap();
+        child
+    };
+    for args in [&[][..], &["--wait", "240"], &["--wait", "many"]] {
+        let slots: Vec<_> = (0..64).map(hold).collect();
+        let mut child = hook(args);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(child.try_wait().unwrap().is_none(), "{args:?}");
+        drop(slots);
+        assert!(child.wait().unwrap().success(), "{args:?}");
+    }
+    // It lets the command go when the time is over, although nothing got free.
     let slots: Vec<_> = (0..64).map(hold).collect();
-    let mut child = Command::new(BIN)
-        .arg("hook")
-        .current_dir(&dir)
-        .env_remove("AHENO_JOB")
-        .env("AHENO_HOME", &dir)
-        .env("AHENO_TEST_FREE", dir.join("free"))
-        .stdin(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(br#"{"tool_name":"PowerShell","tool_input":{"command":"cargo test; echo ran > marker"}}"#)
-        .unwrap();
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(child.try_wait().unwrap().is_none());
+    let began = Instant::now();
+    assert!(hook(&["--wait", "1"]).wait().unwrap().success());
+    assert!((1..20).contains(&began.elapsed().as_secs()), "{:?}", began.elapsed());
     drop(slots);
-    assert!(child.wait().unwrap().success());
     assert!(!dir.join("marker").exists());
     fs::remove_dir_all(dir).unwrap();
 }
