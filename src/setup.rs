@@ -11,7 +11,7 @@ const START: &str = "<!-- aheno: added by `aheno setup`, removed by `aheno unins
 const END: &str = "<!-- /aheno -->";
 const NOTE: &str = "## Heavy commands on this computer
 
-- Before a build, a test suite or training, run `aheno check`. If it says wait, do something light and check again in a minute.
+- Before a build, a test suite or training, run `aheno check <command>`. It says how long that usually takes and how many workers fit. If it says wait, do something light and check again in a minute.
 - Start such commands with `aheno run <command>`, so heavy jobs take turns.
 - If a command prints `aheno: paused`, it is safe and continues by itself. Do not kill or restart it.";
 
@@ -21,8 +21,12 @@ pub const AGENTS: &str = "
   aheno check [--json]   ask before heavy work: go, careful or wait
                          exit code 0 to go ahead, 75 to wait. It also says what is
                          wrong, which jobs are held back and why, and which are yours
+  aheno check <command>  the same for one command: how long it usually takes here, how much
+                         memory it needs, and how many workers fit right now. Use that
+                         for its time limit
   aheno run <command>    start heavy work when it is its turn
-                         keeps the output and exit code of the command
+                         keeps the output and exit code of the command, and says
+                         so if it seems stuck or if the memory was full
 
   If a command prints `aheno: paused`, it is safe and continues by itself.
   Do not kill or restart it.

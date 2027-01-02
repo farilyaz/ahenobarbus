@@ -113,6 +113,14 @@ Every line is a name, a graph and a value.
 
 `aheno check` answers `go`, `careful` (it is hot, or memory is getting low) or `wait` (memory is almost out). The exit code is 0 for the first two and 75 for `wait`. It also says what is wrong and what aheno does about it: every job that is slowed or paused, for how long, why, and whether the agent that asks has started it. When memory is short it names the biggest apps. `--json` gives the same for programs, with free memory and heat.
 
+With a command behind it, as in `aheno check cargo test`, it adds what it has learned about that command in this folder: the usual time and memory. It learns this from every run that the guard or `aheno run` has seen, keeps the last 200 in `~/.aheno`, and never sends it anywhere. If the command needed more last time than is free now, the answer is `careful`.
+
+The number of workers is a rule of thumb: one for each free GB above the reserve of 15%, never more than there are free cores, and half of the cores when the computer struggles.
+
+Jobs that the asking agent started at least a minute ago are listed as well. One "may be stuck" if it runs twice as long as usual and used no CPU while aheno looked, for 0.4 seconds. That is a hint to look, and not proof. `aheno run` is stricter and only speaks after ten minutes of silence. A server is quiet too, so both only say it about builds, tests and other commands that aheno knows.
+
+An agent counts as too big when its own process, without its jobs, uses more than a sixth of the memory and at least 3 GB.
+
 If a job started with `aheno run` is paused, the agent sees `aheno: paused to protect this Mac` and is told not to kill or restart it. A paused job that was started any other way gets no message.
 
 `aheno setup` adds the rules to the instruction files of Gemini CLI and OpenCode, if you have them. It shows you which files it will change before it asks. To turn on protection and connect nothing, use `aheno install`. `aheno help agents` prints them.

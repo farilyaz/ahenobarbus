@@ -35,6 +35,7 @@ pub const ALL: &str = "
 
   FOR AGENTS AND SCRIPTS
     aheno check [--json]     is there room for heavy work? go, careful or wait
+    aheno check <command>    the same, with how long it usually takes and what it needs
     aheno run <command>      run a heavy command when it is its turn
     aheno help agents        how an agent should use this
 

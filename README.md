@@ -84,7 +84,27 @@ handling: aheno slowed 2 jobs. They continue by themselves, so do not kill or re
   slowed for 12 s: cargo (pid 31019, started by you): the computer is overheating
 ```
 
-"You" is the agent that asks, so it knows why its build is slow and does not start it again. The exit code is 0 to go ahead and 75 to wait, and `--json` gives the same to scripts.
+"You" is the agent that asks, so it knows why its build is slow and does not start it again.
+
+It can also ask about one command, before it starts it:
+
+```console
+$ aheno check cargo test
+go: fine. Start heavy work with: aheno run <command>
+cargo test: usually takes about 4 minutes and 2.1 GB here. Start it with a time limit of 8 minutes.
+workers: 3, with: CARGO_BUILD_JOBS=3
+```
+
+And aheno speaks up when an agent cannot know it:
+
+| | What the agent hears |
+| --- | --- |
+| **Too little time** | This usually takes 6 minutes, and your limit is 2. Start it in the background |
+| **Stuck or slow?** | This has done nothing for 10 minutes. It may wait for an answer |
+| **Why did it die?** | The memory was full. Start it again with fewer workers |
+| **One agent got too big** | This session has grown to 9 GB. Continue it with `claude --continue` |
+
+The exit code is 0 to go ahead and 75 to wait, and `--json` gives the same to scripts.
 
 `aheno setup` connects Claude Code (`~/.claude/settings.json`), Codex (`~/.codex/hooks.json`) and Cursor (`~/.cursor/hooks.json`), so heavy commands can wait for room. [Cursor jobs may go uncounted after launch](docs/details.md#cursor). It gives Gemini CLI and OpenCode short instructions.
 
@@ -109,6 +129,7 @@ aheno              # how your computer is doing, live
 aheno volcano      # your agents as a volcano. The more that work, the more it erupts
 aheno log          # what it did, and why. --today sums it up
 aheno check        # for agents: is there room, and what is going on?
+aheno check <cmd>  # how long it usually takes, and what it needs
 aheno run <cmd>    # run something heavy when it is its turn
 aheno mode strict  # extra careful: one heavy job at a time
 aheno update       # get the newest version

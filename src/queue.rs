@@ -1,6 +1,6 @@
 //! `aheno run`: heavy commands take turns. Turns are file locks, so macOS frees
 //! them even if we crash.
-use crate::{mode, os};
+use crate::{advice::Watch, mode, os};
 use std::{
     fs::{File, OpenOptions},
     io,
@@ -167,6 +167,12 @@ pub fn run(slots: usize, max_wait: Duration, cmd: &[String]) -> io::Result<i32> 
             libc::signal(s, forward as extern "C" fn(i32) as libc::sighandler_t);
         }
     }
+    // The outer one looks after everything below it.
+    let watch = (!nested).then(|| Watch::start(cmd, child.id() as i32));
     let status = wait(child.id() as i32)?;
-    Ok(status.code().unwrap_or_else(|| 128 + status.signal().unwrap_or(0)))
+    let code = status.code().unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
+    if let Some(watch) = watch {
+        watch.done(code, matches!(try_lock("guard"), Ok(None)));
+    }
+    Ok(code)
 }

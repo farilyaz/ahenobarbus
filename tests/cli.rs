@@ -509,6 +509,73 @@ fn run_keeps_output_and_exit_codes() {
 }
 
 #[test]
+fn run_says_what_an_agent_cannot_see() {
+    let dir = fs::canonicalize(temp("says")).unwrap();
+    let script = |text: &str| {
+        fs::write(dir.join("build.sh"), format!("#!/bin/sh\n{text}\n")).unwrap();
+        sh(&format!("chmod +x '{}/build.sh'", dir.display()));
+    };
+    let run = |vitals: &str| {
+        let mut c = run_in(&dir, vitals);
+        c.current_dir(&dir).env("AHENO_TEST_STUCK", "1200").args(["--max-wait", "0", "./build.sh"]);
+        let out = c.output().unwrap();
+        (out.status.code().unwrap(), String::from_utf8(out.stderr).unwrap())
+    };
+    script("sleep 3");
+    let (code, said) = run(CALM);
+    assert!(code == 0 && said.contains("`build.sh` has done nothing for"), "{said}");
+    // Without a guard it measures by itself.
+    let times = fs::read_to_string(dir.join("times")).unwrap();
+    assert!(times.trim_end().ends_with(&format!("\t{}\tbuild.sh", dir.display())), "{times}");
+    script("kill -9 $$");
+    let (code, said) = run(DANGER);
+    assert!(code == 137 && said.contains("only 5% of the memory was free"), "{said}");
+    let (code, said) = run(CALM);
+    assert!(code == 137 && !said.contains("memory"), "{said}");
+    // It usually takes ten minutes, and is quick and quiet today.
+    fs::write(dir.join("times"), format!("600\t{}\tbuild.sh\n", dir.display())).unwrap();
+    script("exit 4");
+    let (code, said) = run(CALM);
+    assert!(code == 4 && said == "aheno: `build.sh` usually takes about 10 minutes here\n", "{said}");
+    clean(&dir);
+}
+
+#[test]
+fn an_agent_learns_how_long_its_command_takes() {
+    let dir = fs::canonicalize(temp("long")).unwrap();
+    fs::write(dir.join("vitals"), CALM).unwrap();
+    let write = |seconds: u32| fs::write(dir.join("times"), format!("{seconds}\t{}\tmake\n", dir.display())).unwrap();
+    let ask = |more: &str| {
+        let input = format!(r#"{{"tool_name":"Bash","cwd":"{}","tool_input":{{"command":"make"{more}}}}}"#, dir.display());
+        fs::write(dir.join("input"), input).unwrap();
+        let mut c = Command::new(BIN);
+        c.args(["hook", "--slots", "9"])
+            .stdin(fs::File::open(dir.join("input")).unwrap())
+            .env("AHENO_HOME", &dir)
+            .env("AHENO_TEST_AGENTS", &dir);
+        c.env("AHENO_TEST_VITALS", dir.join("vitals")).env("CLAUDE_PROJECT_DIR", &dir);
+        c.env_remove("AHENO_JOB").env_remove("BASH_DEFAULT_TIMEOUT_MS");
+        String::from_utf8(c.output().unwrap().stdout).unwrap()
+    };
+    write(240);
+    let said = ask("");
+    assert!(said.contains("usually takes about 4 minutes") && said.contains("with a time limit of 8 minutes"), "{said}");
+    assert!(!said.contains("permissionDecision"), "it only informs: {said}");
+    // It may have waited, as the last one was let through a moment ago.
+    assert!(!ask(r#","timeout":480000"#).contains("usually takes"), "enough time");
+    assert!(!ask(r#","run_in_background":true"#).contains("usually takes"));
+    write(400);
+    assert!(ask("").contains("again in the background"));
+    write(30);
+    assert!(!ask("").contains("usually takes"));
+    let mut c = Command::new(BIN);
+    c.args(["check", "--json", "make"]).current_dir(&dir).env("AHENO_HOME", &dir).env("AHENO_TEST_VITALS", dir.join("vitals"));
+    let said = String::from_utf8(c.output().unwrap().stdout).unwrap();
+    assert!(said.contains(r#""usual_seconds":30"#) && said.contains(r#""time_limit_minutes":1"#), "{said}");
+    clean(&dir);
+}
+
+#[test]
 fn a_command_runs_even_if_we_cannot_write() {
     use std::os::unix::fs::PermissionsExt;
     let dir = temp("readonly");
@@ -902,7 +969,7 @@ fn asking_for_help_never_does_anything() {
         ("stauts", "Did you mean: aheno status"),
         ("log --yesterday", "unknown option"),
         ("uninstall now", "takes nothing"),
-        ("check extra", "unexpected extra"),
+        ("check --extra", "unknown option --extra"),
     ] {
         let (code, said) = ask_person(&dir, BIN.as_ref(), command, "");
         assert!(code == Some(2) && said.contains(want), "{command}: {said}");

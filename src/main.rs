@@ -9,6 +9,8 @@ fn main() {
 }
 
 #[cfg(unix)]
+mod advice;
+#[cfg(unix)]
 mod agents;
 #[cfg(unix)]
 mod alert;
@@ -312,7 +314,11 @@ fn main() {
             }
             history::show(today);
         }
-        Some("check") => std::process::exit(check::run(json("check", rest))),
+        Some("check") => {
+            let mut json = false;
+            let command = options(rest, &["--json"], &mut |_, _| json = true);
+            std::process::exit(check::run(json, command))
+        }
         Some("setup") => or_fail(setup::run()),
         Some("install") => {
             let (mut enforce, mut flags) = (true, vec![]);

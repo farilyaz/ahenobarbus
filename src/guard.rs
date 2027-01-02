@@ -1,5 +1,6 @@
 //! Watches the Mac and pauses the newest heavy job before everything freezes.
 use crate::{
+    advice,
     agents::{self, App},
     alert::Alerts,
     byhand,
@@ -421,8 +422,17 @@ impl Warnings {
                 let text = match cause {
                     Cause::Heat => busiest_app(table, before)
                         .map(|app| format!("{app} uses the most CPU. Closing it cools your computer down.")),
-                    _ => biggest_app(table)
-                        .map(|(app, mem)| format!("{app} uses the most memory, {}. Closing it helps the most.", gb(mem))),
+                    _ => {
+                        let app = biggest_app(table);
+                        // An agent in a terminal is no app, but can be the biggest of all.
+                        match advice::big_agents(table).into_iter().next() {
+                            Some(big) if app.as_ref().is_none_or(|(_, mem)| big.mem > mem / 2) => {
+                                Some(format!("One {} session has grown to {}. {}.", big.name, gb(big.mem), big.how))
+                            }
+                            _ => app
+                                .map(|(app, mem)| format!("{app} uses the most memory, {}. Closing it helps the most.", gb(mem))),
+                        }
+                    }
                 };
                 let text = text.unwrap_or("Save your work, and close what you do not need.".into());
                 if self.alerts.send(crate::alert::CRISIS, &format!("aheno: {title}"), &text) {

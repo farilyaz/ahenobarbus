@@ -1,5 +1,17 @@
 # Changelog
 
+## Not released yet
+
+In short: aheno tells your agents what they cannot see: how long a command takes, if it is stuck, and why it died.
+
+- `aheno check <command>` says how long that command usually takes in this folder and how much memory it needs, whether to start it with a time limit or in the background, and how many workers fit right now. On Mac and Linux
+- Claude Code stops a command after two minutes, unless it asks for more time. If a build usually takes longer, aheno tells it so together with the result, and it can start again the right way. aheno only informs, and changes neither the command nor the limit
+- `aheno run` says when a command has done nothing for ten minutes, as it may wait for an answer, a lock or the network
+- `aheno run` says when a command probably died because memory was full or the storage ran out. On Linux it asks the system. Most commands that fail have another reason, and then it says nothing
+- `aheno check` lists what the agent that asks has still running, and if it may be stuck
+- When one agent session itself has grown to many GB, `aheno check` names it and how to get the memory back. The warning before a crash does too. It is never closed for you
+- `aheno check` warns when less than 10 GB of storage is left
+
 ## 0.5.0
 
 In short: aheno works on Linux, and your agents can be a volcano. To get it: `aheno update`, or `brew upgrade aheno`.

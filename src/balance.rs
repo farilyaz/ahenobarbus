@@ -1,7 +1,7 @@
 //! `aheno hook`: agents run this before every shell command. A heavy command
 //! waits here until there is room, and then starts unchanged.
 use crate::{
-    agents, guard, jobs,
+    advice, agents, guard, jobs,
     lists::{self, List},
     mode,
     os::{self, now},
@@ -705,6 +705,18 @@ fn cursor_reply(refusal: Option<&str>) -> serde_json::Value {
     }
 }
 
+/// Claude Code cuts a command off after two minutes, unless it asks for more. Returns how long
+/// this one usually takes and its limit, in seconds, if that is not enough.
+fn too_short(input: &serde_json::Value, usual: Option<u64>) -> Option<(u64, u64)> {
+    // Others keep a slow command running, and say so themselves.
+    env::var_os("CLAUDE_PROJECT_DIR")?;
+    let tool = &input["tool_input"];
+    let default = || env::var("BASH_DEFAULT_TIMEOUT_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(120_000);
+    let limit = tool["timeout"].as_u64().unwrap_or_else(default) / 1000;
+    let usual = usual.filter(|_| tool["run_in_background"] != true)?;
+    (usual >= limit).then_some((usual, limit))
+}
+
 /// Whatever goes wrong here, the command still runs.
 pub fn hook(slots: usize, max: Duration) {
     let Ok(input) = serde_json::from_reader::<_, serde_json::Value>(io::stdin().lock()) else { return };
@@ -733,19 +745,35 @@ fn check_command(input: &serde_json::Value, slots: usize, max: Duration, cursor:
     let turn = wait(&name, sizes::expect(&name, &folder), takes, slots, max);
     let seconds = since.elapsed().as_secs().max(1);
     let why = match turn {
-        Ok(Turn::Go(Some(why))) => why,
+        Ok(Turn::Go(why)) => why,
         Ok(Turn::No(why)) => {
             guard::log(&format!("did not start {name} after {seconds} s: {why}"));
             return Some(format!("aheno did not start `{name}`: this computer is in strict mode and had no room for {seconds} s, because {why}. Nothing is broken. Do something light, and try the same command again in a few minutes."));
         }
         _ => return None,
     };
-    guard::log(&format!("{name} waited {seconds} s, {why}"));
+    if let Some(why) = &why {
+        guard::log(&format!("{name} waited {seconds} s, {why}"));
+    }
     if cursor {
         return None;
     }
-    let text =
-        format!("aheno held `{name}` back for {seconds} s because {why}. This is normal, and the command itself is unchanged.");
+    let held = why.map(|why| {
+        format!("aheno held `{name}` back for {seconds} s because {why}. This is normal, and the command itself is unchanged.")
+    });
+    // The agent reads this together with the result, so also after its time ran out.
+    let late = too_short(input, sizes::takes(&name, &folder)).map(|(usual, limit)| {
+        format!(
+            "`{name}` usually takes {} in this folder, longer than its time limit of {}. If it was cut off, nothing is broken: run it again {}.",
+            advice::about(usual),
+            advice::about(limit),
+            advice::how_to_start(usual)
+        )
+    });
+    let text = [held, late].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return None;
+    }
     let out = serde_json::json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": text } });
     println!("{out}");
     None

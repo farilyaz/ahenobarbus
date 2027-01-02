@@ -1,6 +1,6 @@
 ---
 name: mac-freezing
-description: Fix a Mac or Linux computer that freezes, stalls, swaps, runs out of memory or gets hot while AI agents, builds or tests run. Use when the user says their computer hangs, lags or overheats with Claude Code, Codex or several agents in parallel, when builds get killed by the out-of-memory killer, when they ask to run more agents at once safely, or when your own builds and tests make this computer struggle.
+description: Fix a Mac or Linux computer that freezes, stalls, swaps, runs out of memory or gets hot while AI agents, builds or tests run. Use when the user says their computer hangs, lags or overheats with Claude Code, Codex or several agents in parallel, when builds get killed by the out-of-memory killer, when a command seems stuck or runs into its time limit, when they ask to run more agents at once safely, or when your own builds and tests make this computer struggle.
 ---
 
 # Keep a computer responsive while agents work
@@ -33,7 +33,9 @@ Check with `aheno status`. The last line says whether the guard is on.
 
 - Connected agents need nothing else: heavy commands wait by themselves.
 - Otherwise start builds, tests and training with `aheno run <command>`. It keeps the output and the exit code.
+- `aheno check <command>` says how long a command usually takes here, how to start it and how many workers fit. Use that for its time limit.
 - `aheno check --json` answers `go`, `careful` or `wait`. On `wait`, do something light and ask again in a minute.
+- `aheno: … has done nothing for` means the command may be stuck: look at its output before you wait longer.
 - `aheno: paused` means the job is safe and continues by itself. Do not kill or restart it.
 - `aheno log --today` sums up what it did, if the user asks whether it helps.
 
