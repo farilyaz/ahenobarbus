@@ -147,6 +147,15 @@ That is one run each, on one Mac. [All tests, and what is not proven](docs/tests
 **Why does my Mac freeze when I run several AI agents?**
 Each agent starts its own builds and tests and none of them knows about the others. Four agents can start four full builds in the same second, fill the memory, and make macOS swap to disk while everything waits.
 
+**My Mac says "Your system has run out of application memory" while Claude Code works. Does it help?**
+If several builds and tests fill the memory together, yes: they wait, or the newest pause. If one `claude` process has grown to many GB, restart that session instead. [How to tell which one it is](https://www.aheno.xyz/out-of-application-memory-claude-code)
+
+**Linux kills my builds when several agents work. Does it help?**
+It is made for that: builds take turns, and the newest pause when memory gets short, before the out-of-memory killer has to choose. It cannot promise that none is ever killed. [What else you can do](https://www.aheno.xyz/linux-out-of-memory-ai-agents)
+
+**Is there a tool that limits the CPU and memory of AI coding agents?**
+There are several, and they work differently. aheno makes the builds and tests of all agents take turns, and slows or pauses them when the computer struggles. [A fair comparison](https://www.aheno.xyz/alternatives), also with RoboSled, Agent Task Queue and DeployOnTime.
+
 **Does it stop or kill my agents?**
 No. The agents keep running. Only the heavy jobs they start wait, slow down or pause, and a paused job continues by itself.
 
