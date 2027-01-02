@@ -122,6 +122,11 @@ impl Drop for Limit {
     }
 }
 
+/// A guard that still runs may write a file there meanwhile.
+fn clean(dir: &std::path::Path) {
+    wait_for("the folder to go", || fs::remove_dir_all(dir).is_ok() || !dir.exists());
+}
+
 fn temp(name: &str) -> PathBuf {
     // Ends together with the thread of the test.
     thread_local!(static LIMIT: Limit = Limit::start());
@@ -500,7 +505,7 @@ fn run_keeps_output_and_exit_codes() {
     assert_eq!(run(&["--", "echo", "hi"]).stdout, b"hi\n");
     let nested = run(&[BIN, "run", "echo", "inner"]);
     assert_eq!(nested.stdout, b"inner\n");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -513,7 +518,7 @@ fn a_command_runs_even_if_we_cannot_write() {
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!((out.status.code(), out.stdout.as_slice()), (Some(0), &b"hi\n"[..]));
     assert!(String::from_utf8_lossy(&out.stderr).contains("not waiting for a turn"));
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -539,7 +544,7 @@ fn heavy_jobs_take_turns() {
         .collect();
     all.iter_mut().for_each(|c| assert!(c.wait().unwrap().success()));
     assert_eq!(fs::read_to_string(log).unwrap(), "start\nend\n".repeat(3));
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -552,7 +557,7 @@ fn only_low_memory_holds_a_job_back() {
     };
     assert!(took(HOT) < Duration::from_millis(1900), "heat must not delay a job");
     assert!(took(DANGER) >= Duration::from_secs(2), "low memory should");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -674,7 +679,7 @@ fn only_a_person_can_turn_protection_on() {
     let (code, said) = ask_person(&dir, &bin, "mode safe", "yes");
     assert!(code == Some(2) && said.contains("Do not ask again"), "{said}");
     assert_eq!(fs::read_to_string(dir.join("mode")).unwrap().trim(), "strict");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 /// Like a person in a terminal window, who types `keys`. The service manager of macOS
@@ -747,7 +752,7 @@ fn one_yes_turns_everything_on_and_uninstall_leaves_nothing() {
     let out = c.env("AHENO_TEST_LAUNCHCTL", dir.join("launchctl")).stdin(Stdio::null()).output().unwrap();
     assert!(out.status.success() && service.exists(), "{out:?}");
     assert_eq!(value(&fs::read_to_string(&settings).unwrap()), value(&connected));
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 /// The pretend releases are files, and no home folder here has a login service, so the
@@ -825,7 +830,7 @@ fn a_first_install_works_in_the_next_window() {
     sh(&format!("rm '{}'/*.tar.*", shop.display()));
     let (ok, said) = install("none", "/bin/zsh");
     assert!(!ok && said.contains("Nothing was installed") && !dir.join("none").join(rc).exists(), "{said}");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -881,7 +886,7 @@ fn update_installs_only_what_is_newer_and_undamaged() {
     sh(&format!("chmod +x '{}'", brew.display()));
     assert!(update(&theirs, "99.0.0").0);
     assert_eq!(fs::read_to_string(dir.join("asked")).unwrap(), "upgrade farilyaz/tap/aheno\n");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -904,7 +909,7 @@ fn asking_for_help_never_does_anything() {
     }
     let (code, said) = ask_person(&dir, BIN.as_ref(), "status --json", "");
     assert!(code == Some(0) && said.starts_with('{') && said.contains(r#""mode":"strict""#), "{said}");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -993,7 +998,7 @@ fn heavy_commands_of_different_agents_wait_for_each_other() {
     let told =
         (1..=3).filter(|n| fs::read_to_string(dir.join(format!("said{n}"))).unwrap().contains("additionalContext")).count();
     assert_eq!((told, waiting()), (2, 0));
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1040,7 +1045,7 @@ fn a_command_waits_for_the_memory_it_usually_needs() {
     let _early = agent(&dir, "early", &make(3));
     sleep(Duration::from_millis(700));
     assert!(alone("late").contains("it usually needs"));
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1064,7 +1069,7 @@ fn a_greedy_agent_gives_way_and_a_small_one_keeps_its_speed() {
         sleep(Duration::from_millis(50));
     }
     assert!(!log().contains(&format!("pid {small},")), "{}", log());
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1217,7 +1222,7 @@ fn an_update_keeps_slowed_jobs_slowed() {
     // The new guard knows about them, or it could not let them go.
     fs::write(dir.join("vitals"), CALM).unwrap();
     wait_for("full speed", || after().contains("full speed again"));
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1265,7 +1270,7 @@ fn an_update_keeps_paused_jobs_paused() {
     let net = format!("printf '+{id}\\nu0 0\\n' | AHENO_HOME='{}' '{BIN}' __keeper", dir.display());
     sh(&net);
     assert!(!paused() && !dir.join("handover").exists());
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1294,7 +1299,7 @@ fn whoever_waits_longest_goes_first() {
         .collect();
     all.iter_mut().for_each(|a| assert!(a.wait().unwrap().success()));
     assert_eq!(fs::read_to_string(dir.join("order")).unwrap(), "1\n2\n3\n4\n");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1345,7 +1350,7 @@ fn a_short_command_overtakes_a_long_one() {
         .collect();
     all.iter_mut().for_each(|a| assert!(a.wait().unwrap().success()));
     assert_eq!(fs::read_to_string(dir.join("order")).unwrap(), "4\n2\n3\n1\n");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1380,7 +1385,7 @@ fn a_broken_hook_message_never_stops_a_command() {
         let cmd = format!("printf '%s' '{text}' | AHENO_HOME='{}' '{BIN}' hook; echo code $?", dir.display());
         assert_eq!(sh(&cmd), "code 0\n", "{text}");
     }
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 /// Starts a guard that sees only the pretend agents and programs in `dir`.
@@ -1427,7 +1432,7 @@ fn your_own_programs_are_paused_last_and_come_back_first() {
     fs::write(dir.join("vitals"), CALM).unwrap();
     wait_for("both to come back", || !paused(2) && !paused(3) && order("  resumed ").len() >= 2);
     assert_eq!(order("  resumed "), ["pytest", "sleep"], "yours comes back first");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1443,7 +1448,7 @@ fn too_many_agents_are_logged_once_without_a_notification() {
     sleep(Duration::from_millis(800));
     assert_eq!(log().matches("working at once:").count(), 1, "{}", log());
     assert!(!dir.join("notes").exists());
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1457,7 +1462,7 @@ fn no_new_agents_when_memory_is_gone() {
     assert_eq!(ask(CALM), "");
     assert_eq!(ask(HOT), "", "heat alone does not stop new agents");
     assert!(ask(DANGER).contains(r#""permissionDecision":"deny""#));
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1479,7 +1484,7 @@ fn commands_that_waited_too_long_do_not_start_together() {
     // The second one keeps only starts of the last 10 seconds in this list.
     let granted = fs::read_to_string(dir.join("granted")).unwrap();
     assert_eq!(granted.lines().count(), 1, "started too close together:\n{granted}");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1527,7 +1532,7 @@ fn strict_mode_starts_nothing_without_room() {
     }
     fs::write(dir.join("mode"), "safe").unwrap();
     assert!(!hook(BUSY, "Bash").contains("deny"), "safe mode never refuses a command");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
 
 #[test]
@@ -1579,5 +1584,5 @@ fn log_json_keeps_names_out_of_shared_totals() {
     assert_eq!(last.as_array().unwrap().len(), 30);
     assert_eq!(last[0]["message"], "entry 30");
     assert_eq!(last[29]["message"], "entry 1");
-    fs::remove_dir_all(dir).unwrap();
+    clean(&dir);
 }
